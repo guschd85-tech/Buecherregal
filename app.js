@@ -35,14 +35,12 @@ function zeichnen() {
   zeige = [];
   const kachel = b => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : ''))}">${deckel(b)}</button>`; };
   $('regale').innerHTML = regale.map(r => {
-    // Lange Reihen: höchstens 12 Lücken am Stück zeigen, Rest auf Tipp
-    const teile = [], zahl = {};
-    for (const b of r.plaetze) {
-      const k = L.norm(b.series);
-      if (b.fehlt && !offen.has(k)) { zahl[k] = (zahl[k] || 0) + 1; if (zahl[k] === 13) teile.push(k); if (zahl[k] > 12) continue; }
-      teile.push([kachel(b)]);
-    }
-    const html = teile.map(k => Array.isArray(k) ? k[0] : `<button class="buch mehr" data-mehr="${e(k)}"><span class="deckel">${zahl[k] - 12} weitere zeigen</span></button>`).join('');
+    // Fehlen mehrere Bände einer Reihe, steht am Ende der Reihe ein leeres Buch mit der Anzahl. Tippen klappt sie auf und zu.
+    const html = r.plaetze.map((b, i) => {
+      const k = L.norm(b.series), n = k ? r.plaetze.filter(x => x.fehlt && L.norm(x.series) === k).length : 0, auf = offen.has(k);
+      const ende = n > 1 && L.norm(r.plaetze[i + 1]?.series) !== k;
+      return (b.fehlt && n > 1 && !auf ? '' : kachel(b)) + (ende ? `<button class="buch fehlt mehr" data-mehr="${e(k)}" aria-expanded="${auf}" aria-label="${e(b.series)}: ${n} fehlende Bände ${auf ? 'zuklappen' : 'zeigen'}"><span class="deckel">${auf ? '<span>wieder<br>schließen</span>' : `<span><strong>${n}</strong>fehlen</span>`}</span></button>` : '');
+    }).join('');
     const da = r.plaetze.filter(b => !b.fehlt).length, fehlt = r.plaetze.length - da;
     return `<section><h2>${e(r.name)}<small>${da} da${fehlt ? `, ${fehlt} fehlen` : ''}</small></h2><div class="regal">${html}</div></section>`;
   }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
@@ -394,7 +392,13 @@ document.addEventListener('click', ev => {
   else if (d.b) detail(zeige[d.b]);
   else if (d.band) document.querySelector('[name=vol]').value = d.band;
   else if (d.ein) inReihe(st.books.find(b => b.id === d.ein), jetzt.series, jetzt.vol);
-  else if (d.mehr) { offen.add(d.mehr); zeichnen(); }
+  else if (d.mehr) {
+    if (!offen.delete(d.mehr)) offen.add(d.mehr);
+    zeichnen();
+    const neu = [...document.querySelectorAll('[data-mehr]')].find(x => x.dataset.mehr === d.mehr);
+    neu?.focus({ preventScroll: true });
+    if (!offen.has(d.mehr)) neu?.scrollIntoView({ block: 'nearest' });   // nach dem Zuklappen bleibt die Reihe im Blick
+  }
   else if (d.art) { art = d.art; localStorage.setItem(KEY + '-art', art); zeichnen(); }
   else if (d.t) { const n = ++lauf; sag('Buch wird geladen …'); ergaenzen({ ...treffer[d.t], foto: eigenesCover }).then(x => n === lauf && formular(x)); }
 });
