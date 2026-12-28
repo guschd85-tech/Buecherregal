@@ -137,9 +137,22 @@ const L = {
   },
 
   // Mögliche Coveradressen, beste zuerst
-  cover: b => [b.cover, ...[b.isbn, ...(b.alt || [])].filter(Boolean).flatMap(i => [
-    `https://books.google.com/books/content?vid=ISBN${i}&printsec=frontcover&img=1&zoom=1`,
-    `https://covers.openlibrary.org/b/isbn/${i}-M.jpg?default=false`]), b.foto].filter(Boolean),
+  // Fehlt der eigenen Ausgabe ein Cover, hilft das einer anderen Ausgabe desselben Bands (info = Eintrag der Reihe)
+  cover(b, info) {
+    const netz = i => [`https://books.google.com/books/content?vid=ISBN${i}&printsec=frontcover&img=1&zoom=1`, `https://covers.openlibrary.org/b/isbn/${i}-M.jpg?default=false`];
+    const band = b.vol && info?.vols?.[b.vol] || {}, andere = new Set([...(b.alt || []), band.isbn, ...(band.alt || [])]);
+    return [b.cover, ...(b.isbn ? netz(b.isbn) : []), b.foto, ...[...andere].filter(i => i && i !== b.isbn).flatMap(netz)].filter(Boolean);
+  },
+
+  // Suchwörter ohne Füllwörter und Verlagsnamen
+  woerter(text) {
+    const alle = [...new Set(String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])], leer = /^(der|die|das|den|dem|des|ein|eine|einer|und|oder|für|von|vom|mit|im|in|zu|zum|zur|auf|the|of|and|roman|band|bestseller|spiegel|autor|autorin|verlag|carlsen|dtv|arena|heyne|goldmann|rowohlt|thienemann|ullstein|piper|knaur|loewe|cbj|cbt|manga)$/;
+    const gut = alle.filter(w => !leer.test(w) && (w.length > 2 || /^\d+$/.test(w)));
+    return (gut.length ? gut : alle).slice(0, 6);
+  },
+
+  // Alle Auswahlen von k Wörtern, Reihenfolge der Wichtigkeit bleibt
+  auswahl(w, k) { return k === 0 ? [[]] : w.flatMap((x, i) => L.auswahl(w.slice(i + 1), k - 1).map(r => [x, ...r])); },
 
   // Gesicherte Daten prüfen, bevor sie übernommen werden
   pruefen(d) {

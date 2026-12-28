@@ -17,10 +17,10 @@ const farbe = b => FARBEN[[...L.norm(b.series || b.title)].reduce((a, c) => (a *
 const name = b => b.title || `Band ${b.vol}`;
 // Findet sich kein Cover, bleibt der gestaltete Einband mit Titel sichtbar
 const gut = new Map();   // Quellenliste -> gefundene Adresse, damit beim Neuzeichnen nichts flackert
-const bild = b => { const q = L.cover(b), k = q.join(' '); return !q.length || gut.get(k) === '' ? '' : `<img src="${e(gut.get(k) || q[0])}" data-q="${e(k)}" data-i="0" alt="" loading="lazy"${gut.has(k) ? ' class="da"' : ''}>`; };
+const bild = b => { const q = L.cover(b, st.series[L.norm(b.series)]), k = q.join(' '); return !q.length || gut.get(k) === '' ? '' : `<img src="${e(gut.get(k) || q[0])}" data-q="${e(k)}" data-i="0" alt="" loading="lazy"${gut.has(k) ? ' class="da"' : ''}>`; };
 function naechstes(img) {
   const q = img.dataset.q.split(' '), i = ++img.dataset.i;
-  if (q[i]) img.src = q[i]; else { gut.set(img.dataset.q, ''); img.remove(); }
+  if (q[i]) img.src = q[i]; else { if (navigator.onLine) gut.set(img.dataset.q, ''); img.remove(); }
 }
 document.addEventListener('error', ev => { if (ev.target.dataset?.q) naechstes(ev.target); }, true);
 document.addEventListener('load', ev => {
@@ -80,22 +80,17 @@ async function ergaenzen(b) {
   return b;
 }
 async function nachText(text) {
-  let w = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter(x => x.length > 2 || /^\d+$/.test(x)).slice(0, 6);
-  const alle = w, frage = async w => {
-    const t = (await dnb(w.map(x => 'woe=' + x).join(' and ') + ' and mat=books', 1, 40)).buecher.filter(b => b.deutsch && b.isbn && b.einzeln), da = new Set();
-    return t.filter(b => { const k = L.norm(b.title + b.author); return !da.has(k) && da.add(k); }).map(b => [b, alle.filter(x => (' ' + L.norm(b.title + ' ' + b.author) + ' ').includes(' ' + L.norm(x) + ' ')).length]).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 15);
-  };
-  // Fotos liefern auch Falsches: erst alle Wörter, dann jedes einmal weglassen, dann von hinten kürzen
-  while (w.length) {
-    const t = await frage(w);
-    if (t.length) return t;
-    if (w.length > 2) {
-      const r = (await Promise.all(w.map((_, i) => frage(w.filter((_, j) => j !== i))))).filter(x => x.length).sort((a, b) => a.length - b.length)[0];
-      if (r) return r;
-    }
-    w = w.slice(0, w.length > 2 ? -2 : -1);
+  const w = L.woerter(text), da = new Map();
+  const punkte = b => { const t = ` ${L.norm([b.title, b.author, b.series].join(' '))} `; return w.filter(x => t.includes(` ${L.norm(x)} `)).length; };
+  // Fotos liefern auch Falsches: erst alle Wörter, dann immer kleinere Auswahlen, mindestens zwei
+  for (let k = w.length; k >= Math.min(2, w.length) && k; k--) {
+    const alle = await Promise.allSettled(L.auswahl(w, k).slice(0, 5).map(x => dnb(x.map(y => 'woe=' + y).join(' and ') + ' and mat=books', 1, 40)));
+    const r = alle.filter(x => x.value).map(x => x.value);
+    if (!r.length) throw alle[0].reason;   // einzelne Ausfälle sind verkraftbar, alle nicht
+    for (const b of r.flatMap(x => x.buecher)) { const s = L.norm(b.title + b.author); if (b.deutsch && b.isbn && b.einzeln && !da.has(s)) da.set(s, b); }
+    if (da.size) break;
   }
-  return [];
+  return [...da.values()].map(b => [b, punkte(b)]).sort((x, y) => y[1] - x[1] || x[0].title.length - y[0].title.length).map(x => x[0]).slice(0, 15);
 }
 async function reiheLaden(series, author) {
   const k = L.norm(series);
@@ -134,7 +129,7 @@ function detail(b) {
 function hinzu(text = '', meldung = '') {
   eigenesCover = '';
   blatt('Buch hinzufügen', `<button class="knopf voll" data-tu="scan">Strichcode scannen</button>
-  <button class="knopf" data-tu="foto">Buch fotografieren</button>
+  <button class="knopf" data-tu="foto">Cover oder Rückseite fotografieren</button>
   <form class="frage" data-form="suche"><input id="frage" value="${e(text)}" placeholder="ISBN oder Titel" aria-label="ISBN oder Titel" autocomplete="off" enterkeyhint="search"><button class="knopf">Suchen</button></form>
   <p id="meldung" role="status">${e(meldung)}</p><div id="treffer"></div>
   <button class="knopf" data-tu="leer">Von Hand eintragen</button>`);
@@ -214,49 +209,93 @@ async function scannen() {
     if (n === lauf) hinzu('', err.name === 'NotAllowedError' ? 'Die Kamera ist gesperrt. Erlaube sie in den Einstellungen des Browsers oder tippe die ISBN ein.' : 'Die Kamera startet nicht. Tippe die ISBN ein oder mach ein Foto.');
   }
 }
-function fotoWaehlen(dann) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && dann(i.files[0]); i.click(); }
-async function skaliert(datei, groesse = 1600) {
+function dateiWaehlen(accept, dann) {
+  const i = document.createElement('input');
+  i.type = 'file'; i.accept = accept; i.hidden = true;
+  i.onchange = () => { if (i.files[0]) dann(i.files[0]); i.remove(); };
+  document.body.append(i);   // ohne Platz im Dokument meldet iOS die Auswahl nicht zuverlässig
+  i.click();
+}
+const fotoWaehlen = dann => dateiWaehlen('image/*', dann);
+async function skaliert(datei, groesse = 1600, nurKleiner) {
   const url = URL.createObjectURL(datei);
   try {
-    const img = new Image(); img.src = url; await img.decode();
-    const f = groesse / Math.max(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+    const img = new Image();
+    await new Promise((ok, nein) => { img.onload = ok; img.onerror = nein; img.src = url; });
+    const f = Math.min(nurKleiner ? 1 : 9, groesse / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
     c.width = img.naturalWidth * f; c.height = img.naturalHeight * f;
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height);
     return c;
   } finally { URL.revokeObjectURL(url); }
 }
-async function texterkennung(canvas, cover) {
-  await nachladen('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js');
-  const w = await Tesseract.createWorker('deu');
-  const lesen = async art => { await w.setParameters({ tessedit_pageseg_mode: art }); return (await w.recognize(canvas, {}, { text: true, blocks: true })).data; };
-  try {
-    const d = await lesen('3');
-    if (!cover) return d;
-    const v = await lesen('11');   // zweiter Durchgang für verstreute Schrift, wie sie auf Covern üblich ist
-    return { text: d.text + '\n' + v.text, blocks: [...d.blocks || [], ...v.blocks || []] };
-  } finally { w.terminate(); }
+// Graustufen aus einem Farbkanal; 'lokal' gleicht zusätzlich Licht und Hintergrund aus
+function aufbereitet(quelle, art) {
+  const W = quelle.width, H = quelle.height, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const d = quelle.getContext('2d').getImageData(0, 0, W, H), a = d.data, g = new Float32Array(W * H);
+  for (let j = 0; j < g.length; j++) g[j] = art === 'rot' ? a[4 * j] : art === 'blau' ? a[4 * j + 2] : .3 * a[4 * j] + .59 * a[4 * j + 1] + .11 * a[4 * j + 2];
+  if (art === 'lokal') {
+    const B = W + 1, S = new Float64Array(B * (H + 1)), Q = new Float64Array(B * (H + 1)), R = Math.round(Math.max(W, H) / 22);
+    for (let y = 0; y < H; y++) for (let x = 0, s = 0, q = 0; x < W; x++) { const t = g[y * W + x]; s += t; q += t * t; S[(y + 1) * B + x + 1] = S[y * B + x + 1] + s; Q[(y + 1) * B + x + 1] = Q[y * B + x + 1] + q; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R), n = (x1 - x0) * (y1 - y0);
+      const summe = A => A[y1 * B + x1] - A[y0 * B + x1] - A[y1 * B + x0] + A[y0 * B + x0], m = summe(S) / n;
+      g[y * W + x] = 128 + (g[y * W + x] - m) / Math.max(12, Math.sqrt(Math.max(0, summe(Q) / n - m * m))) * 60;
+    }
+  }
+  for (let j = 0; j < g.length; j++) a[4 * j] = a[4 * j + 1] = a[4 * j + 2] = g[j];
+  c.getContext('2d').putImageData(d, 0, 0);
+  return c;
+}
+async function mitLeser(tun) {
+  await nachladen('lib/ocr/tesseract.min.js');
+  const pfad = new URL('lib/ocr/', location.href).href;
+  const w = await Tesseract.createWorker('deu', 1, { workerPath: pfad + 'worker.min.js', corePath: pfad + 'tesseract-core-simd-lstm.wasm.js', langPath: pfad.slice(0, -1), workerBlobURL: false });
+  try { return await tun(w); } finally { w.terminate(); }
+}
+const seiteLesen = c => mitLeser(async w => (await w.recognize(c)).data.text);
+// Mehrere Aufbereitungen lesen und zusammenlegen: sichere, mehrfach und groß gelesene Wörter zuerst
+const coverLesen = (c, weiter) => mitLeser(async w => {
+  await w.setParameters({ tessedit_pageseg_mode: '11' });
+  const funde = new Map(); let text = '';
+  for (const art of ['blau', 'lokal', 'rot', 'grau']) {
+    if (!weiter(art)) return;
+    const d = (await w.recognize(aufbereitet(c, art), {}, { text: true, blocks: true })).data;
+    text += d.text + '\n';
+    for (const x of (d.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(z => z.words)) for (const t of x.text.match(/[\p{L}]{3,}/gu) || []) {
+      if (x.confidence < 75) continue;
+      const k = L.norm(t), f = funde.get(k) || { t, n: 0, k: 0, h: 0 };
+      if (x.confidence > f.k) { f.t = t; f.k = x.confidence; }
+      f.n++; f.h = Math.max(f.h, x.bbox.y1 - x.bbox.y0); funde.set(k, f);
+    }
+  }
+  return { text, woerter: [...funde.values()].sort((a, b) => b.n * b.k - a.n * a.k || b.h - a.h).map(f => f.t) };
+});
+async function strichcode(datei) {
+  const l = await leser();
+  // Auf Fotos ist der Strichcode oft klein: erst fein, dann grob
+  for (const g of [3000, 1600, 900]) try {
+    const isbn = L.isbn(l.decodeBitmap(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(await skaliert(datei, g, true))))).getText());
+    if (isbn) return isbn;
+  } catch {}
+  return '';
 }
 async function fotoErkennen(datei) {
   const n = ++lauf;
-  sag('Foto wird gelesen …');
+  $('treffer').innerHTML = ''; sag('Foto wird gelesen …');
   try {
-    const c = await skaliert(datei);
-    let isbn = '';
-    try { const l = await leser(); isbn = L.isbn(l.decodeBitmap(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText()); } catch {}
+    let isbn = await strichcode(datei).catch(() => '');
     if (n !== lauf) return;
-    if (!isbn) {
-      sag('Text auf dem Buch wird gelesen. Beim ersten Mal dauert das etwas länger …');
-      const d = await texterkennung(c, true);
-      if (n !== lauf) return;
-      isbn = (d.text.match(/97[89][\d\s-]{10,16}/g) || []).map(L.isbn).find(Boolean) || '';
-      // Größte Schrift zuerst: das sind Titel und Autor
-      const text = (d.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).map(z => ({ w: z.words.filter(w => w.confidence > 80 && /\p{L}{3}|^\d{3,}$/u.test(w.text)).map(w => w.text).join(' '), h: z.bbox.y1 - z.bbox.y0 })).filter(z => z.w).sort((a, b) => b.h - a.h).slice(0, 6).map(z => z.w).join(' ');
-      const wort = [...new Set(text.split(' '))].join(' ');
-      if (!isbn && !wort) return sag('Auf dem Foto ist kein Text zu erkennen. Fotografiere das Cover gerade und bei gutem Licht oder scanne den Strichcode.');
-      $('frage').value = isbn || wort; eigenesCover = (await skaliert(datei, 260)).toDataURL('image/jpeg', .75);
-    } else $('frage').value = isbn;
-    suchen($('frage').value);
-  } catch { if (n === lauf) sag('Das Foto lässt sich nicht lesen. Prüfe dein Internet oder scanne den Strichcode.'); }
+    if (isbn) { $('frage').value = isbn; return suchen(isbn); }
+    let schritt = 0;
+    const d = await coverLesen(await skaliert(datei), () => { if (n === lauf) sag(`Text auf dem Buch wird gelesen, Schritt ${++schritt} von 4. Beim ersten Mal dauert es länger.`); return n === lauf; });
+    if (n !== lauf) return;
+    isbn = (d.text.match(/97[89][\d\s-]{10,16}/g) || []).map(L.isbn).find(Boolean) || '';
+    const w = d.woerter.length ? L.woerter(d.woerter.join(' ')) : [];
+    $('frage').value = isbn || w.join(' ');
+    eigenesCover = (await skaliert(datei, 260)).toDataURL('image/jpeg', .75);
+    if (isbn || w.length > 1) return suchen($('frage').value);
+    sag(w.length ? 'Auf dem Cover war nur ein Wort lesbar. Ergänze oben den Titel und tippe auf Suchen.' : 'Die Schrift auf diesem Cover ist nicht lesbar. Fotografiere die Rückseite mit dem Strichcode oder tippe den Titel ein.');
+  } catch (err) { console.warn(err); if (n === lauf) sag('Das Foto lässt sich nicht auswerten. Fotografiere die Rückseite mit dem Strichcode oder tippe den Titel ein.'); }
 }
 
 // ---- Bedienung ----
@@ -278,7 +317,7 @@ const TU = {
   },
   textfoto: () => fotoWaehlen(async f => {
     const n = lauf; sag('Text wird gelesen. Beim ersten Mal dauert das etwas länger …');
-    try { const d = await texterkennung(await skaliert(f)); if (n !== lauf) return; document.querySelector('[name=blurb]').value = d.text.replace(/-\n(?=\p{Ll})/gu, '').replace(/([^\n])\n(?!\n)/g, '$1 ').trim(); sag('Prüfe den Text und speichere dann.'); }
+    try { const t = await seiteLesen(await skaliert(f, 2000)); if (n !== lauf) return; document.querySelector('[name=blurb]').value = t.replace(/-\n(?=\p{Ll})/gu, '').replace(/([^\n])\n(?!\n)/g, '$1 ').trim(); sag('Prüfe den Text und speichere dann.'); }
     catch { if (n === lauf) sag('Der Text lässt sich nicht lesen. Versuche es mit einem neuen Foto.'); }
   }),
   coverfoto: () => fotoWaehlen(async f => {
@@ -290,15 +329,13 @@ const TU = {
     a.download = `buecherregal-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9999);
   },
   laden() {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
-    i.onchange = async () => {
+    dateiWaehlen('.json,application/json', async datei => {
       try {
-        const neu = L.pruefen(JSON.parse(await i.files[0].text()));
+        const neu = L.pruefen(JSON.parse(await datei.text()));
         if (st.books.length && !confirm(`Dein Regal mit ${st.books.length} Büchern durch die Sicherung mit ${neu.books.length} Büchern ersetzen?`)) return;
         st = neu; speichern(); $('d').close(); melden('Sicherung geladen.');
       } catch { melden('Diese Datei ist keine Bücherregal-Sicherung.'); }
-    };
-    i.click();
+    });
   },
   async reihen() {
     $('d').close(); melden('Reihen werden aktualisiert …');

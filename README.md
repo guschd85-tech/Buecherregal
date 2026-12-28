@@ -7,7 +7,7 @@
 - fehlende Bände erscheinen blass, mit Link zu Thalia und Amazon
 - Klappentext beim Antippen
 
-Die Bücher bleiben im Browser des Geräts, Sicherung als Datei über das Menü. Fotos werden auf dem Gerät ausgewertet. Buchdaten und Klappentexte kommen von der Deutschen Nationalbibliothek, Cover von Google Books und Open Library.
+Die Bücher bleiben im Browser des Geräts, Sicherung als Datei über das Menü. Fotos werden auf dem Gerät ausgewertet (Texterkennung in `lib/ocr`). Buchdaten und Klappentexte kommen von der Deutschen Nationalbibliothek, Cover von Google Books und Open Library.
 
 ## Ändern
 
