@@ -37,6 +37,24 @@ const L = {
     return [...neu];
   },
 
+  // Unter welchem Namen steht diese Reihe im Regal? Umbenannte Reihen merken sich ihre Katalognamen (alias).
+  regalname(st, s) {
+    const k = L.norm(s), da = st.books.find(b => k && L.norm(b.series) === k);
+    if (da) return da.series;
+    const ziel = Object.keys(st.series).find(x => (st.series[x].alias || []).some(a => L.norm(a) === k));
+    return k && ziel && st.books.find(b => L.norm(b.series) === ziel)?.series || s;
+  },
+
+  // Benennt eine Reihe um. Gibt es den neuen Namen schon, werden beide Reihen zusammengelegt.
+  umbenennen(st, alt, neu) {
+    const a = L.norm(alt), n = L.norm(neu), ziel = a !== n && st.books.find(b => L.norm(b.series) === n), i = st.series[a] || {}, j = ziel && st.series[n] || {};
+    for (const b of st.books) if ([a, n].includes(L.norm(b.series))) { b.series = neu; if (ziel) b.genre = ziel.genre; }
+    if (a === n) return;
+    const alias = [...(ziel ? j.alias || [ziel.series] : []), ...(i.alias || [alt])];
+    delete st.series[a];
+    st.series[n] = { ...i, ...j, total: ziel ? Math.max(i.total || 0, j.total || 0) : i.total, vols: { ...i.vols, ...j.vols }, alias: alias.filter((x, p) => alias.findIndex(y => L.norm(y) === L.norm(x)) === p) };
+  },
+
   // Alle Plätze einer Reihe: vorhandene Bücher und dazwischen/danach die fehlenden Bände
   plaetze(name, buecher, info = {}) {
     const da = buecher.filter(b => L.norm(b.series) === L.norm(name)), baende = info.vols || {};
@@ -181,6 +199,7 @@ const L = {
       books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: t(b.id) || 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
         series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: /^https:\/\/services\.dnb\.de\//.test(t(b.blurbUrl)) ? b.blurbUrl : '', cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '' })),
       series: d.series && typeof d.series === 'object' ? d.series : {},
+      ...(d.stand ? { stand: d.stand } : {}),
     };
   },
 };

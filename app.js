@@ -42,7 +42,8 @@ function zeichnen() {
       return (b.fehlt && n > 1 && !auf ? '' : kachel(b)) + (ende ? `<button class="buch fehlt mehr" data-mehr="${e(k)}" aria-expanded="${auf}" aria-label="${e(b.series)}: ${n} fehlende Bände ${auf ? 'zuklappen' : 'zeigen'}"><span class="deckel">${auf ? '<span>wieder<br>schließen</span>' : `<span><strong>${n}</strong>fehlen</span>`}</span></button>` : '');
     }).join('');
     const da = r.plaetze.filter(b => !b.fehlt).length, fehlt = r.plaetze.length - da;
-    return `<section><h2>${e(r.name)}<small>${da} da${fehlt ? `, ${fehlt} fehlen` : ''}</small></h2><div class="regal">${html}</div></section>`;
+    const stift = art === 'reihe' && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';
+    return `<section><h2><span>${e(r.name)}${stift}</span><small>${da} da${fehlt ? `, ${fehlt} fehlen` : ''}</small></h2><div class="regal">${html}</div></section>`;
   }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
   const fehlt = L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
   $('zahl').textContent = st.books.length ? `${st.books.length} ${st.books.length === 1 ? 'Buch' : 'Bücher'}${fehlt ? `, ${fehlt} fehlen in deinen Reihen` : ''}` : '';
@@ -99,10 +100,17 @@ async function reiheLaden(series, author) {
   const k = L.norm(series);
   if (!k) return;
   try {
-    const q = `tit=${cql(series)}${author ? ' and per=' + cql(L.nachname(author)) : ''} and mat=books and spr=ger`;
-    const eins = await dnb(q), alle = eins.buecher;
-    for (let s = 101; s <= Math.min(eins.zahl, 500); s += 100) alle.push(...(await dnb(q, s)).buecher);
-    st.series[k] = { ...st.series[k], vols: L.baende(series, alle), stand: Date.now() };
+    let vols = {};
+    const namen = st.series[k]?.alias || [series];
+    // Umbenannte Reihen unter ihren Katalognamen suchen
+    for (const name of namen) {
+      const q = `tit=${cql(name)}${author ? ' and per=' + cql(L.nachname(author)) : ''} and mat=books and spr=ger`;
+      const eins = await dnb(q), alle = eins.buecher;
+      for (let s = 101; s <= Math.min(eins.zahl, 500); s += 100) alle.push(...(await dnb(q, s)).buecher);
+      vols = { ...L.baende(name, alle), ...vols };
+    }
+    if (!st.books.some(b => L.norm(b.series) === k)) return;   // inzwischen umbenannt oder entfernt
+    st.series[k] = { ...st.series[k], vols: namen.length > 1 ? { ...st.series[k]?.vols, ...vols } : vols, stand: Date.now() };
     speichern();
   } catch {}
 }
@@ -126,7 +134,7 @@ function detail(b) {
   blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}</div></div>
   ${b.fehlt ? `<a class="knopf voll" target="_blank" rel="noopener" href="${e(L.kaufen(b))}">Bei Thalia ansehen</a><a class="knopf" target="_blank" rel="noopener" href="${e(L.kaufen(b, 'amazon'))}">Bei Amazon ansehen</a><button class="knopf" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   <h3>Klappentext</h3>${klappentext(b)}
-  ${b.fehlt ? '' : `<button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe oder Band ändern' : 'Zu einer Reihe hinzufügen'}</button>`}
+  ${b.fehlt ? '' : `<button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe oder Band ändern' : 'Zu einer Reihe hinzufügen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}`}
   ${b.fehlt ? '' : '<div class="zwei"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>'}`);
 }
 
@@ -160,6 +168,7 @@ async function suchen(text) {
 }
 
 function formular(b) {
+  b = { ...b, series: L.regalname(st, b.series || '') };
   jetzt = b;
   const schon = !b.id && st.books.find(x => x.isbn && x.isbn === b.isbn), genres = [...new Set([...st.books.map(x => x.genre), 'Biografie', 'Comic & Manga', 'Fantasy', 'Historischer Roman', 'Horror', 'Jugendbuch', 'Kinderbuch', 'Kochen', 'Krimi', 'Liebesroman', 'Ratgeber', 'Reise', 'Roman', 'Sachbuch', 'Science-Fiction', 'Thriller'])].filter(Boolean).sort((x, y) => x.localeCompare(y, 'de'));
   const reihe = st.books.find(x => b.series && L.norm(x.series) === L.norm(b.series)), i = st.series[L.norm(b.series)] || {};
@@ -195,6 +204,9 @@ function zuordnen(b) {
   <p id="meldung" role="status"></p><button class="knopf voll">Speichern</button>
   ${b.series ? '<button type="button" class="knopf weg" data-tu="ausReihe">Aus der Reihe nehmen</button>' : ''}</form>`);
   freieBaende();
+}
+function umbenennen(name) {
+  blatt('Reihe umbenennen', `<form data-form="name" data-alt="${e(name)}"><label>Name der Reihe<input name="name" value="${e(name)}" required autocomplete="off"></label><p id="meldung" role="status"></p><button class="knopf voll">Speichern</button></form>`);
 }
 function inReihe(b, series, vol) {
   const r = st.books.find(x => x.id !== b.id && L.norm(x.series) === L.norm(series));
@@ -346,6 +358,7 @@ const TU = {
   leer: () => formular({ title: '', author: '', genre: '', series: '', vol: 0, isbn: L.isbn($('frage').value), blurb: '' }),
   bearbeiten: () => formular(jetzt),
   zuordnen: () => zuordnen(jetzt),
+  umbenennen: () => umbenennen(jetzt.series),
   einsetzen: () => einsetzen(jetzt),
   ausReihe() { sichern({ ...jetzt, series: '', vol: 0 }); $('d').close(); melden('Das Buch steht jetzt einzeln.'); },
   habich() {
@@ -391,6 +404,7 @@ document.addEventListener('click', ev => {
   if (d.tu) TU[d.tu]();
   else if (d.b) detail(zeige[d.b]);
   else if (d.band) document.querySelector('[name=vol]').value = d.band;
+  else if (d.name) umbenennen(d.name);
   else if (d.ein) inReihe(st.books.find(b => b.id === d.ein), jetzt.series, jetzt.vol);
   else if (d.mehr) {
     if (!offen.delete(d.mehr)) offen.add(d.mehr);
@@ -405,6 +419,16 @@ document.addEventListener('click', ev => {
 document.addEventListener('change', ev => { if (ev.target.name === 'reihe') { document.querySelector('[name=vol]').value = ''; freieBaende(); } });
 document.addEventListener('submit', ev => {
   ev.preventDefault();
+  if (ev.target.dataset.form === 'name') {
+    const alt = ev.target.dataset.alt, neu = new FormData(ev.target).get('name').trim(), k = L.norm(alt), n = L.norm(neu);
+    if (!n) return sag('Der Name braucht mindestens einen Buchstaben oder eine Ziffer.');
+    const ziel = k !== n && st.books.find(b => L.norm(b.series) === n);
+    if (ziel && !confirm(`Die Reihe „${ziel.series}“ gibt es schon. Beide Reihen zusammenlegen?`)) return;
+    L.umbenennen(st, alt, ziel ? ziel.series : neu);
+    if (offen.delete(k)) offen.add(n);
+    speichern(); $('d').close();
+    return melden(ziel ? 'Reihen zusammengelegt.' : `Die Reihe heißt jetzt „${neu}“.`);
+  }
   if (ev.target.dataset.form === 'reihe') {
     const f = new FormData(ev.target), s = (f.get('reihe') || f.get('name')).trim(), vol = L.band(f.get('vol'));
     if (!s) return sag('Gib der Reihe einen Namen.');
