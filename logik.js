@@ -21,6 +21,22 @@ const L = {
 
   nachname: a => { a = String(a ?? '').split(/[;&]/)[0].trim(); return a.includes(',') ? a.split(',')[0] : a.split(' ').pop(); },
 
+  // Gleicht gespeicherte Bücher ab: "Reihe / Autor" wird "Reihe", ein Buch mit dem Namen der Reihe wird Band 1. Gibt geänderte Reihen zurück.
+  aufraeumen(st) {
+    const neu = new Set();
+    for (const b of st.books) { const r = L.reihe(b.series || ''); if (r !== (b.series || '')) { b.series = r; neu.add(L.norm(r)); } }
+    for (const b of st.books) if (!b.series) {
+      const r = st.books.find(x => x.series && L.norm(x.series) === L.norm(b.title) && L.norm(L.nachname(x.author)) === L.norm(L.nachname(b.author)));
+      if (r && !st.books.some(x => x.vol === 1 && L.norm(x.series) === L.norm(r.series))) { b.series = r.series; b.vol = 1; neu.add(L.norm(r.series)); }
+    }
+    // Eine Reihe hat ein Genre: das häufigste
+    for (const k of neu) {
+      const da = st.books.filter(b => L.norm(b.series) === k), g = da.map(b => b.genre).filter(Boolean).sort((x, y) => da.filter(b => b.genre === y).length - da.filter(b => b.genre === x).length)[0] || '';
+      for (const b of da) { b.genre = g; b.series = da[0].series; }
+    }
+    return [...neu];
+  },
+
   // Alle Plätze einer Reihe: vorhandene Bücher und dazwischen/danach die fehlenden Bände
   plaetze(name, buecher, info = {}) {
     const da = buecher.filter(b => L.norm(b.series) === L.norm(name)), baende = info.vols || {};
@@ -94,7 +110,7 @@ const L = {
   },
 
   // "Die Harry-Potter-Serie" -> "Harry Potter"
-  reihe(s) { const m = s.trim().match(/^(?:(?:Die|Der|Das)\s+)?(.+?)[- ](?:Serie|Reihe|Saga)$/i); return (m ? m[1].replace(/-/g, ' ') : s).replace(/[\s:;,.–-]+$/, '').trim(); },
+  reihe(s) { s = s.replace(/\s+\/\s.*$/, ''); const m = s.trim().match(/^(?:(?:Die|Der|Das)\s+)?(.+?)[- ](?:Serie|Reihe|Saga)$/i); return (m ? m[1].replace(/-/g, ' ') : s).replace(/[\s:;,.–-]+$/, '').trim(); },
 
   // Ein Datensatz -> Buch. Reihe steht mal im Reihenfeld, mal nur im Titel: "Seawalkers (2). Rettung für Shari"
   buch(felder) {
@@ -126,8 +142,11 @@ const L = {
 
   // Aus Treffern die Bände einer Reihe: neueste deutsche Ausgabe je Band
   baende(name, buecher) {
-    const o = {}, sonder = b => /sonder|edition|sammel|ausgabe/i.test(b.title);
-    for (const b of buecher.filter(b => b.vol && b.isbn && b.deutsch && b.einzeln && L.norm(b.series) === L.norm(name)).sort((x, y) => sonder(x) - sonder(y) || y.jahr - x.jahr))
+    const o = {}, sonder = b => /sonder|edition|sammel|ausgabe/i.test(b.title), k = L.norm(name), comic = b => b.genre === 'Comic & Manga';
+    // Band 1 heißt oft wie die Reihe und hat dann keine Reihenangabe
+    const alle = buecher.filter(b => b.isbn && b.deutsch && b.einzeln).map(b => !b.series && L.norm(b.title) === k ? { ...b, series: name, vol: 1, vermutet: true } : b).filter(b => b.vol && L.norm(b.series) === k);
+    const echt = alle.filter(b => !b.vermutet), mehrComics = echt.filter(comic).length * 2 > echt.length, fremd = b => comic(b) !== mehrComics;   // Comicfassung einer Romanreihe hintanstellen
+    for (const b of alle.sort((x, y) => fremd(x) - fremd(y) || !!x.vermutet - !!y.vermutet || sonder(x) - sonder(y) || y.jahr - x.jahr))
       if (!o[b.vol]) o[b.vol] = { title: b.title, isbn: b.isbn, blurbUrl: b.blurbUrl, alt: [] };
       else {
         if (o[b.vol].alt.length < 2) o[b.vol].alt.push(b.isbn);   // andere Ausgaben, falls es zur neuesten kein Cover gibt

@@ -37,4 +37,12 @@ A.equal(L.cover({ isbn: '9783551551689', vol: 2 }, reihe).length, 4);        // 
 A.equal(L.cover({ isbn: '9783551551689', vol: 2, foto: 'F' }, reihe)[2], 'F'); // eigenes Foto vor fremder Ausgabe
 A.deepEqual(L.woerter('Königin der Finsternis dtv'), ['königin', 'finsternis']);
 A.equal(L.auswahl(['a', 'b', 'c'], 2).length, 3);
+A.equal(L.reihe('Dungeon Crawler Carl / Matt Dinniman'), 'Dungeon Crawler Carl');
+const dcc = (id, title, series, vol, genre = 'Fantasy') => ({ id, title, series, vol, genre, author: 'Matt Dinniman' });
+const alt = { series: {}, books: [dcc('1', 'Dungeon Crawler Carl', '', 0), dcc('2', "Carl's Doomsday Scenario", 'Dungeon Crawler Carl / Matt Dinniman', 2), dcc('3', 'The dungeon anarchist', 'Dungeon Crawler Carl', 3), dcc('4', 'Operation Bounce House', '', 0)] };
+A.deepEqual(L.aufraeumen(alt), ['dungeon crawler carl']);
+A.deepEqual(alt.books.map(b => b.vol), [1, 2, 3, 0]);
+A.deepEqual(L.regale(alt, 'reihe').map(r => r.plaetze.length), [3, 1]);
+const n = (title, series, vol, genre, isbn) => ({ title, series, vol, genre, isbn, deutsch: true, einzeln: true, jahr: 2026 });
+A.equal(L.baende('DCC', [n('DCC 01', 'DCC', 1, 'Comic & Manga', 'c'), n('DCC', '', 0, 'Fantasy', 'r'), n('B', 'DCC', 2, 'Fantasy', 'b'), n('C', 'DCC', 3, 'Fantasy', 'd')])[1].isbn, 'r');
 console.log('Logik in Ordnung');

@@ -70,9 +70,14 @@ async function nachIsbn(isbn) {
 async function ergaenzen(b) {
   if (b.series && b.genre && b.blurbUrl || !b.author) return b;
   try {
-    const gleich = (await dnb(`tit=${cql(b.title)} and per=${cql(L.nachname(b.author))} and mat=books`, 1, 50)).buecher.filter(x => x.deutsch && x.einzeln && L.norm(x.title) === L.norm(b.title));
+    const reihen = (await dnb(`tit=${cql(b.title)} and per=${cql(L.nachname(b.author))} and mat=books`, 1, 50)).buecher.filter(x => x.deutsch && x.einzeln);
+    const gleich = reihen.filter(x => L.norm(x.title) === L.norm(b.title));
     const r = gleich.find(x => x.vol);
     if (!b.vol && r) { b.series = r.series; b.vol = r.vol; }
+    else if (!b.series && gleich.length < 50) {
+      const k = L.norm(b.title), reihe = reihen.find(x => x.vol && L.norm(x.series) === k);
+      if (reihe) { b.series = reihe.series; b.vol = 1; }   // Band 1 heißt wie die Reihe
+    }
     b.genre = b.genre && b.genre !== 'Sachbuch' ? b.genre : gleich.map(x => x.genre).find(g => g && g !== 'Sachbuch') || b.genre;
     if (b.genre === 'Jugendbuch' && gleich.some(x => x.genre === 'Fantasy')) b.genre = 'Fantasy';
     b.blurbUrl ||= gleich.find(x => x.blurbUrl)?.blurbUrl || '';
@@ -121,8 +126,9 @@ const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
 function detail(b) {
   jetzt = b;
   blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}</div></div>
-  ${b.fehlt ? `<a class="knopf voll" target="_blank" rel="noopener" href="${e(L.kaufen(b))}">Bei Thalia ansehen</a><a class="knopf" target="_blank" rel="noopener" href="${e(L.kaufen(b, 'amazon'))}">Bei Amazon ansehen</a><button class="knopf" data-tu="habich">Habe ich schon</button>` : ''}
+  ${b.fehlt ? `<a class="knopf voll" target="_blank" rel="noopener" href="${e(L.kaufen(b))}">Bei Thalia ansehen</a><a class="knopf" target="_blank" rel="noopener" href="${e(L.kaufen(b, 'amazon'))}">Bei Amazon ansehen</a><button class="knopf" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   <h3>Klappentext</h3>${klappentext(b)}
+  ${b.fehlt ? '' : `<button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe oder Band ändern' : 'Zu einer Reihe hinzufügen'}</button>`}
   ${b.fehlt ? '' : '<div class="zwei"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>'}`);
 }
 
@@ -171,6 +177,41 @@ function formular(b) {
   ${feld('isbn', 'ISBN', b.isbn, 'inputmode="numeric"')}
   <label>Eigener Klappentext<textarea name="blurb" rows="4">${e(b.blurb)}</textarea></label>
   <button type="button" class="knopf" data-tu="textfoto">Klappentext abfotografieren</button><button type="button" class="knopf" data-tu="coverfoto">Cover fotografieren</button><p id="meldung" role="status"></p></form>`);
+}
+
+// ---- Reihen von Hand ----
+const reihenListe = () => [...new Map(st.books.filter(b => b.series).map(b => [L.norm(b.series), b])).values()].sort((x, y) => x.series.localeCompare(y.series, 'de'));
+function freieBaende() {
+  const s = document.querySelector('[name=reihe]').value, f = $('frei');
+  $('neu').hidden = !!s;
+  const frei = s ? L.plaetze(s, st.books, st.series[L.norm(s)]).filter(x => x.fehlt) : [];
+  f.innerHTML = frei.length ? `<p class="leise">Freie Plätze:</p><div class="chips">${frei.slice(0, 40).map(x => `<button type="button" data-band="${x.vol}">${x.vol}${x.title ? ` <span>${e(x.title)}</span>` : ''}</button>`).join('')}</div>` : '';
+}
+function zuordnen(b) {
+  jetzt = b;
+  const liste = reihenListe(), nah = L.norm(L.nachname(b.author)), wahl = b.series || liste.find(x => L.norm(L.nachname(x.author)) === nah)?.series || '';
+  blatt('Zu einer Reihe hinzufügen', `<form data-form="reihe"><p><b>${e(b.title)}</b></p>
+  <label>Reihe<select name="reihe"><option value="">Neue Reihe anlegen</option>${liste.map(x => `<option value="${e(x.series)}"${L.norm(x.series) === L.norm(wahl) ? ' selected' : ''}>${e(x.series)}</option>`).join('')}</select></label>
+  <label id="neu">Name der neuen Reihe<input name="name" autocomplete="off"></label>
+  <label>Band<input name="vol" inputmode="decimal" value="${b.vol || ''}"></label><div id="frei"></div>
+  <p id="meldung" role="status"></p><button class="knopf voll">Speichern</button>
+  ${b.series ? '<button type="button" class="knopf weg" data-tu="ausReihe">Aus der Reihe nehmen</button>' : ''}</form>`);
+  freieBaende();
+}
+function inReihe(b, series, vol) {
+  const r = st.books.find(x => x.id !== b.id && L.norm(x.series) === L.norm(series));
+  sichern({ ...b, series: r?.series || series, vol, genre: r?.genre || b.genre });
+  $('d').close(); melden(`„${b.title}“ ist jetzt ${r?.series || series}${vol ? `, Band ${vol}` : ''}.`);
+}
+function einsetzen(platz) {
+  jetzt = platz;
+  blatt(`Buch als Band ${platz.vol} einsetzen`, `<p class="leise">${e(platz.series)}</p><div class="frage"><input id="filter" type="search" placeholder="Buch suchen" aria-label="Buch suchen"></div><div id="treffer"></div>`);
+  const zeigen = () => {
+    const q = L.norm($('filter').value), a = L.norm(L.nachname(platz.author)), rang = b => (L.norm(L.nachname(b.author)) === a ? 0 : 2) + (b.series ? 1 : 0);
+    const l = st.books.filter(b => L.norm([b.title, b.author, b.series].join(' ')).includes(q)).sort((x, y) => rang(x) - rang(y) || x.title.localeCompare(y.title, 'de'));
+    $('treffer').innerHTML = l.map(b => `<button class="treffer" data-ein="${e(b.id)}">${deckel({ ...b, vol: 0 })}<span><b>${e(b.title)}</b><span class="leise">${e([b.author, b.series && `${b.series}${b.vol ? ' ' + b.vol : ''}`].filter(Boolean).join(', '))}</span></span></button>`).join('') || '<p>Kein Buch gefunden.</p>';
+  };
+  $('filter').oninput = zeigen; zeigen();
 }
 
 function sichern(b) {
@@ -306,6 +347,9 @@ const TU = {
   foto: () => fotoWaehlen(fotoErkennen),
   leer: () => formular({ title: '', author: '', genre: '', series: '', vol: 0, isbn: L.isbn($('frage').value), blurb: '' }),
   bearbeiten: () => formular(jetzt),
+  zuordnen: () => zuordnen(jetzt),
+  einsetzen: () => einsetzen(jetzt),
+  ausReihe() { sichern({ ...jetzt, series: '', vol: 0 }); $('d').close(); melden('Das Buch steht jetzt einzeln.'); },
   habich() {
     const b = jetzt, r = st.books.find(x => L.norm(x.series) === L.norm(b.series));
     sichern(rein({ ...b, title: b.title || `${b.series} ${b.vol}`, genre: r?.genre || '', series: r?.series || b.series }));
@@ -348,12 +392,21 @@ document.addEventListener('click', ev => {
   const d = b.dataset;
   if (d.tu) TU[d.tu]();
   else if (d.b) detail(zeige[d.b]);
+  else if (d.band) document.querySelector('[name=vol]').value = d.band;
+  else if (d.ein) inReihe(st.books.find(b => b.id === d.ein), jetzt.series, jetzt.vol);
   else if (d.mehr) { offen.add(d.mehr); zeichnen(); }
   else if (d.art) { art = d.art; localStorage.setItem(KEY + '-art', art); zeichnen(); }
   else if (d.t) { const n = ++lauf; sag('Buch wird geladen …'); ergaenzen({ ...treffer[d.t], foto: eigenesCover }).then(x => n === lauf && formular(x)); }
 });
+document.addEventListener('change', ev => { if (ev.target.name === 'reihe') { document.querySelector('[name=vol]').value = ''; freieBaende(); } });
 document.addEventListener('submit', ev => {
   ev.preventDefault();
+  if (ev.target.dataset.form === 'reihe') {
+    const f = new FormData(ev.target), s = (f.get('reihe') || f.get('name')).trim(), vol = L.band(f.get('vol'));
+    if (!s) return sag('Gib der Reihe einen Namen.');
+    if (!vol) return sag('Gib die Bandnummer ein.');
+    return inReihe(jetzt, s, vol);
+  }
   if (ev.target.dataset.form === 'suche') { document.activeElement?.blur(); return suchen($('frage').value); }
   const f = Object.fromEntries(new FormData(ev.target)), isbn = L.isbn(f.isbn);
   if (f.isbn.trim() && !isbn) return sag('Diese ISBN stimmt nicht. Prüfe die Ziffern oder lass das Feld leer.');
@@ -369,4 +422,11 @@ $('menue').onclick = () => blatt('Einstellungen', `<p class="leise">Deine Büche
   <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`);
 $('suche').oninput = zeichnen;
 zeichnen();
+// Einmalig: früher falsch getrennte Reihen zusammenführen. Spätere Änderungen von Hand bleiben unangetastet.
+if (!st.stand) {
+  st.stand = 2;
+  const neu = L.aufraeumen(st);
+  speichern();
+  (async () => { for (const k of neu) { const b = st.books.find(x => L.norm(x.series) === k); if (b) await reiheLaden(b.series, b.author); } })();
+}
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
