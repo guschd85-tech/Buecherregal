@@ -79,4 +79,7 @@ A.equal(L.genreSetzen(ge, ['4'], 'fantasy'), 'Fantasy');
 const w = (series, genre, title = '') => L.wesen([{ series, genre, title }]);
 A.deepEqual([w('Eragon', 'Jugendbuch'), w('Drachenreiter', ''), w('Der Herr der Ringe', 'Fantasy'), w('Workbook Torklar', 'Sachbuch'), w('', 'Fantasy', 'Drachenläufer')], ['Drache', 'Drache', 'Ork', '', '']);
 A.equal(w('Seawalkers', 'Fantasy'), 'fantasy');
+const le = L.pruefen({ books: [{ id: 'a', title: 'A', an: 'Lena', seit: '2026-12-29' }, { id: 'b', title: 'B', an: 'X', seit: '<b>' }, { id: 'c', title: 'C', an: 5 }] });
+A.deepEqual(le.books.map(b => [b.an, b.seit]), [['Lena', '2026-12-29'], ['X', ''], [undefined, undefined]]);
+A.deepEqual(L.ausFlach(L.flach(le)), le); A.equal(L.regale(le, 'genre', 'lena')[0].plaetze.length, 1);
 console.log('Logik in Ordnung');

@@ -8,6 +8,7 @@
 - Suche bei Thalia, Amazon und Hugendubel bei jedem Buch
 - eigene Genres, Bücher und Reihen beliebig zuordnen
 - Deko auf freien Plätzen, Antippen tauscht sie aus
+- Verliehenes merken: an wen und seit wann
 - Klappentext beim Antippen
 - auf Wunsch ein gemeinsames Regal für mehrere Geräte
 

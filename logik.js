@@ -97,7 +97,7 @@ const L = {
       !a.series - !b.series || L.nachname(a.author).localeCompare(L.nachname(b.author), 'de') || (a.series || a.title).localeCompare(b.series || b.title, 'de'));
     for (const b of sortiert) {
       let p = b.series ? L.plaetze(b.series, st.books, st.series[L.norm(b.series)]) : [b];
-      if (q) p = p.filter(x => L.norm([x.title, x.author, x.series, x.isbn].join(' ')).includes(q));
+      if (q) p = p.filter(x => L.norm([x.title, x.author, x.series, x.isbn, x.an].join(' ')).includes(q));
       if (!p.length) continue;
       const brett = art === 'reihe' ? b.series || 'Einzelbände' : b.genre || 'Ohne Genre';
       bretter.set(brett, [...(bretter.get(brett) || []), ...p]);
@@ -247,7 +247,7 @@ const L = {
     const t = v => typeof v === 'string' ? v : '', dnb = v => /^https:\/\/services\.dnb\.de\//.test(t(v)) ? v : '', liste = v => Array.isArray(v) ? v : [], paare = o => Object.entries(o && typeof o === 'object' ? o : {});
     return {
       books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
-        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '' })),
+        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) })),
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
         total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
         vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}) }])),

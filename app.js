@@ -61,7 +61,7 @@ document.addEventListener('load', ev => {
   if (gut[k] !== +m.dataset.i) { gut[k] = +m.dataset.i; gutMerken(); }
   m.classList.add('da'); ablegen(m.src);
 }, true);
-const deckel = b => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">${e(name(b))}</b>${bild(b)}${b.vol ? `<span class="nr">${b.vol}</span>` : ''}</span>`;
+const deckel = b => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">${e(name(b))}</b>${bild(b)}${b.an ? `<span class="leih">bei ${e(b.an)}</span>` : ''}${b.vol ? `<span class="nr">${b.vol}</span>` : ''}</span>`;
 
 // Deko für freie Plätze, gezeichnet auf 72 x 110, Standfläche unten
 const DEKO = {
@@ -115,7 +115,7 @@ function zeichnen() {
   $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...fremde].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
   $('plus').hidden = !!gast;
   zeige = [];
-  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : ''))}">${deckel(b)}</button>`; };
+  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b)}</button>`; };
   $('regale').innerHTML = regale.map(r => {
     // Fehlen mehrere Bände einer Reihe, steht am Ende der Reihe ein leeres Buch mit der Anzahl. Tippen klappt sie auf und zu.
     // Jede Reihe beginnt auf einem eigenen Brett, Einzelbände teilen sich eins (.neu)
@@ -133,7 +133,8 @@ function zeichnen() {
   }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : gast ? `<p class="leer">${gast.st ? 'Hier stehen noch keine Bücher.' : gast.fehler || 'Wird geladen …'}</p>` : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
   $('genreNeu').hidden = gast || art !== 'genre' || !st.books.length;
   const fehlt = gast ? 0 : L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
-  $('zahl').textContent = st.books.length ? `${st.books.length} ${st.books.length === 1 ? 'Buch' : 'Bücher'}${fehlt ? `, ${fehlt} fehlen in deinen Reihen` : ''}` : '';
+  const leih = st.books.filter(b => b.an).length;
+  $('zahl').innerHTML = st.books.length ? `${st.books.length} ${st.books.length === 1 ? 'Buch' : 'Bücher'}${fehlt ? `, ${fehlt} fehlen in deinen Reihen` : ''}${leih ? `, <button data-tu="leihliste">${leih} verliehen</button>` : ''}` : '';
   document.querySelectorAll('[data-art]').forEach(b => b.setAttribute('aria-pressed', b.dataset.art === art));
   deko();
 }
@@ -220,12 +221,32 @@ const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
   : `<p class="leise">${b.blurbUrl ? 'Zum Laden brauchst du Internet.' : 'Kein Klappentext gefunden.' + (b.fehlt || gast ? '' : ' Unter „Bearbeiten“ kannst du ihn eintragen oder abfotografieren.')}</p>`;
 const eigen = b => (b.cover || '').startsWith('data:');
 const shops = b => `<details class="shops"><summary aria-label="Im Shop suchen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4H5l2.600 11h10.200L20.500 7.500H6"/><circle cx="9" cy="19.500" r="1.300"/><circle cx="16.500" cy="19.500" r="1.300"/></svg></summary><div>${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div></details>`;
+// ---- Verleihen: an = Name, seit = JJJJ-MM-TT am Buch ----
+const datum = b => b.seit ? `<br><span class="leise">seit ${b.seit.split('-').reverse().join('.')}</span>` : '';
+function verleihen(b) {
+  jetzt = b;
+  const namen = [...new Map([...fremde.map(f => f.name), ...st.books.map(x => x.an)].filter(Boolean).map(n => [L.norm(n), n])).values()].sort((x, y) => x.localeCompare(y, 'de'));
+  blatt('Verleihen an …', `<p><b>${e(b.title)}</b></p><div class="chips">${namen.map(n => `<button type="button" data-an="${e(n)}">${e(n)}</button>`).join('')}</div>
+  <form data-form="leih"><label>${namen.length ? 'Jemand anderes' : 'Name'}<input name="an" required maxlength="30" autocomplete="off"></label><p id="meldung" role="status"></p><button class="knopf voll">Verleihen</button></form>`);
+}
+function leihen(id, an) {
+  const da = st.books.find(x => x.id === id);
+  $('d').close();
+  if (!da) return melden('Dieses Buch steht nicht mehr im Regal.');
+  const { an: _, seit: __, ...b } = da;
+  sichern(an ? { ...b, an, seit: new Date().toLocaleDateString('sv') } : b);   // 'sv' schreibt JJJJ-MM-TT
+  melden(an ? `Verliehen an ${an}.` : 'Steht wieder im Regal.');
+}
+function leihListe() {
+  const l = sicht().books.filter(b => b.an).sort((x, y) => x.an.localeCompare(y.an, 'de') || (x.seit || '').localeCompare(y.seit || ''));
+  blatt('Verliehen', l.map(b => `<button class="treffer" data-leih="${e(b.id)}">${deckel({ ...b, vol: 0, an: '' })}<span><b>${e(b.title)}</b><span>${e(b.an)}${datum(b)}</span></span></button>`).join(''));
+}
 function detail(b) {
   jetzt = b;
-  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}${gast ? `<p class="leise">Steht bei ${e(gast.name)}</p>` : `<button class="knopf bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button>`}</div>${shops(b)}</div>
+  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : `<button class="knopf bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button>`}</div>${shops(b)}</div>
   ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   <h3>Klappentext</h3>${klappentext(b)}
-  ${b.fehlt || gast ? '' : `<div class="tun"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
+  ${b.fehlt || gast ? '' : `<div class="tun">${b.an ? '<button class="knopf voll" data-tu="zurueck">Ist wieder da</button>' : '<button class="knopf" data-tu="verleihen">Verleihen</button>'}<button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
 }
 
 function hinzu(text = '', meldung = '') {
@@ -343,7 +364,7 @@ function sichern(b) {
   if (b.series && !st.series[L.norm(b.series)]?.stand) reiheLaden(b.series, b.author);
   navigator.storage?.persist?.();
 }
-const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '' });
+const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto, an, seit }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '', ...(an ? { an, seit } : {}) });
 
 // ---- Gemeinsames Regal (Firebase Realtime Database über REST, gleiche Regeln wie die Einkaufsliste) ----
 const adresse = c => `https://${c.replace('~', '/lists/')}.json`;
@@ -627,6 +648,9 @@ const TU = {
   bearbeiten: () => formular(jetzt),
   genre: () => genreAendern(jetzt),
   genreNeu,
+  verleihen: () => verleihen(jetzt),
+  zurueck: () => leihen(jetzt.id, ''),
+  leihliste: leihListe,
   zuordnen: () => zuordnen(jetzt),
   umbenennen: () => umbenennen(jetzt.series),
   einsetzen: () => einsetzen(jetzt),
@@ -702,6 +726,8 @@ document.addEventListener('click', ev => {
   else if (d.band) document.querySelector('[name=vol]').value = d.band;
   else if (d.deko) dekoWaehlen(d.deko);
   else if (d.stelle) { if (d.stelle === 'auto') delete st.deko[dekoPlatz]; else st.deko[dekoPlatz] = d.stelle; speichern(); $('d').close(); }
+  else if (d.an) leihen(jetzt.id, d.an);
+  else if (d.leih) detail(sicht().books.find(b => b.id === d.leih));
   else if (d.regal) regalZeigen(fremde[d.regal - 1]);
   else if (d.fremdweg) {
     const f = fremde[d.fremdweg];
@@ -747,6 +773,10 @@ document.addEventListener('submit', ev => {
     if (!f.get('name').trim()) return sag('Gib dem Genre einen Namen.');
     if (!ids.length) return sag('Wähle mindestens ein Buch aus.');
     return genreSichern(ids, f.get('name'));
+  }
+  if (ev.target.dataset.form === 'leih') {
+    const an = new FormData(ev.target).get('an').trim();
+    return an ? leihen(jetzt.id, an) : sag('Gib einen Namen ein.');
   }
   if (ev.target.dataset.form === 'zeigen') {
     const name = new FormData(ev.target).get('name').trim();
