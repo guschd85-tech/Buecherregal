@@ -160,7 +160,8 @@ const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
 function detail(b) {
   jetzt = b;
   blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}</div></div>
-  ${b.fehlt ? `<a class="knopf voll" target="_blank" rel="noopener" href="${e(L.kaufen(b))}">Bei Thalia ansehen</a><a class="knopf" target="_blank" rel="noopener" href="${e(L.kaufen(b, 'amazon'))}">Bei Amazon ansehen</a><button class="knopf" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
+  ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
+  <h3>Im Shop suchen</h3><div class="shops">${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a class="knopf" target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div>
   <h3>Klappentext</h3>${klappentext(b)}
   ${b.fehlt ? '' : `<button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe oder Band ändern' : 'Zu einer Reihe hinzufügen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}`}
   ${b.fehlt ? '' : '<div class="zwei"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>'}`);

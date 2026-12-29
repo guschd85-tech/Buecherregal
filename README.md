@@ -4,7 +4,8 @@
 
 - Bücher per Strichcode, Foto, ISBN oder Titel aufnehmen
 - sortiert nach Genre oder Reihe, innerhalb der Reihe nach Band
-- fehlende Bände erscheinen blass, mit Link zu Thalia und Amazon
+- fehlende Bände erscheinen blass, Tipp darauf öffnet Band und Kaufmöglichkeit
+- Suche bei Thalia, Amazon und Hugendubel bei jedem Buch
 - Klappentext beim Antippen
 - auf Wunsch ein gemeinsames Regal für mehrere Geräte
 

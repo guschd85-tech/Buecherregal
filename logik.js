@@ -89,7 +89,7 @@ const L = {
 
   kaufen(b, shop = 'thalia') {
     const q = encodeURIComponent(L.isbn(b.isbn) || [b.title || [b.series, b.vol && 'Band ' + b.vol].filter(Boolean).join(' '), L.nachname(b.author)].filter(Boolean).join(' '));
-    return shop === 'amazon' ? 'https://www.amazon.de/s?i=stripbooks&k=' + q : 'https://www.thalia.de/suche?sq=' + q;
+    return { amazon: 'https://www.amazon.de/s?i=stripbooks&k=', hugendubel: 'https://www.hugendubel.de/de/search?q=', thalia: 'https://www.thalia.de/suche?sq=' }[shop] + q;
   },
 
   // ---- Deutsche Nationalbibliothek (MARC21-XML) ----

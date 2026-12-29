@@ -16,6 +16,7 @@ A.equal(L.plaetze('Harry Potter', st.books, { total: 7 }).length, 7);
 A.equal(L.plaetze('Harry Potter', st.books).length, 3);
 A.equal(L.kaufen({ isbn: '9783551551689' }), 'https://www.thalia.de/suche?sq=9783551551689');
 A.equal(L.kaufen({ series: 'Harry Potter', vol: 5, author: 'Joanne K. Rowling' }), 'https://www.thalia.de/suche?sq=Harry%20Potter%20Band%205%20Rowling');
+A.equal(L.kaufen({ isbn: '9783551551689' }, 'hugendubel'), 'https://www.hugendubel.de/de/search?q=9783551551689');
 A.throws(() => L.pruefen({}));
 A.equal(L.pruefen({ books: [{ title: 'x', cover: 'javascript:1' }] }).books[0].cover, '');
 const x = (tag, o) => `<datafield tag="${tag}" ind1=" " ind2=" ">${Object.entries(o).map(([c, v]) => `<subfield code="${c}">${v}</subfield>`).join('')}</datafield>`;
