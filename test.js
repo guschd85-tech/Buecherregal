@@ -110,4 +110,5 @@ const gc = 'x.europe-west1.firebasedatabase.app~' + 'a'.repeat(24);
 A.deepEqual(L.leute({ a: JSON.stringify({ name: ' Tom ', conf: gc }), b: JSON.stringify({ name: 'Ada', conf: gc + 'b' }), c: '{', d: JSON.stringify({ name: 'Böse', conf: 'evil.com~' + 'a'.repeat(24) }), e: JSON.stringify({ name: 5, conf: gc }), f: null }), [{ name: 'Ada', conf: gc + 'b' }, { name: 'Tom', conf: gc }]); A.deepEqual(L.leute(null), []);
 const gl = (a, b) => L.gleich({ title: 'A', author: 'X', isbn: '', series: '', vol: 0, ...a }, { title: 'B', author: 'X', isbn: '', series: '', vol: 0, ...b });
 A.deepEqual([gl({}, {}), gl({ isbn: '1' }, { isbn: '1' }), gl({ title: 'b' }, {}), gl({ series: 'S', vol: 2 }, { series: 's', vol: 2 }), gl({ series: 'S', vol: 2 }, { series: 's', vol: 3 }), gl({ series: 'S' }, { series: 'S' })], [false, true, true, true, false, false]);
+A.deepEqual([{ gelesen: true, wertung: { k: { spice: 3 } } }, { gelesen: true, wertung: { k: {}, note: 5 } }, { gelesen: true, wertung: { k: {}, text: 'x' } }, { wertung: { k: {}, note: 5 } }, { gelesen: true }].map(L.bewertet), [true, true, false, false, false]);
 console.log('Logik in Ordnung');

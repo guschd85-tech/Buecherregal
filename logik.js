@@ -263,6 +263,7 @@ const L = {
     const text = typeof w.text === 'string' ? w.text.trim().slice(0, 2000) : '';
     return ok(w.note) || Object.keys(k).length || text ? { k, ...(ok(w.note) ? { note: w.note } : {}), ...(text ? { text } : {}) } : undefined;
   },
+  bewertet: b => !!(b.gelesen && b.wertung && (b.wertung.note || Object.keys(b.wertung.k).length)),   // eine Notiz allein zählt nicht
   note: b => b.gelesen && b.wertung ? b.wertung.note || L.vorschlag(b.wertung.k) : 0,
 
   // Filter f = {liest: true, note: Mindestnote, <Kriterium>: Mindestwert}. Alles Gesetzte muss zutreffen, nur gelesene Bücher haben Werte.
