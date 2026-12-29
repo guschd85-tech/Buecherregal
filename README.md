@@ -8,7 +8,8 @@
 - Suche bei Thalia, Amazon und Hugendubel bei jedem Buch
 - eigene Genres, Bücher und Reihen beliebig zuordnen
 - Deko auf freien Plätzen, Antippen tauscht sie aus
-- Cover zuschneiden, auch schräg
+- Cover zuschneiden, auch schräg, und groß ansehen
+- Gelesene Bücher abhaken, neue gelten als ungelesen
 - Verliehenes merken: an wen und seit wann
 - Klappentext beim Antippen
 - auf Wunsch ein gemeinsames Regal für mehrere Geräte

@@ -91,6 +91,7 @@ A.deepEqual(L.schnittMatrix([0, 0, 1, 0, 1, 1, 0, 1], 84, 122, 84 / 122).map(Mat
 A(L.schnittGut(ecken)); A(!L.schnittGut([.9, .05, .1, .15, .85, .95, .2, .9])); A(!L.schnittGut([0, 0, 1, 0, 1, 1, 0, NaN])); A(!L.schnittGut([0, 0, 1, 0, .4, .3, 0, 1]));
 const sg = { q: 'https://x/', p: ecken }, sp = L.pruefen({ books: [{ id: 'a', title: 'A', schnitt: sg }, { id: 'b', title: 'B', schnitt: { q: 'x', p: '1' } }], series: { r: { vols: { 1: { schnitt: sg } } } } });
 A.deepEqual([sp.books[0].schnitt, sp.books[1].schnitt, sp.series.r.vols[1].schnitt], [sg, undefined, sg]);
+A.deepEqual(L.pruefen({ books: [{ id: 'a', title: 'A', gelesen: true }, { id: 'b', title: 'B', gelesen: 'x' }, { id: 'c', title: 'C' }] }).books.map(b => b.gelesen), [true, undefined, undefined]);
 // Getrennt von der Einkaufsliste, die auf derselben Adresse liegt (siehe CLAUDE.md)
 const code = ['app.js', 'sw.js', 'logik.js', 'index.html'].map(f => require('fs').readFileSync(f, 'utf8')).join('\n'), alle = r => [...code.matchAll(r)].map(m => m[1]);
 A.deepEqual(alle(/localStorage\.(?:get|set|remove)Item\(([^,)]*)/g).filter(k => !/^KEY( \+ '-[a-z]+')?$/.test(k)), []);

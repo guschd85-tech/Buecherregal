@@ -69,7 +69,8 @@ document.addEventListener('load', ev => {
   if (gut[k] !== +m.dataset.i) { gut[k] = +m.dataset.i; gutMerken(); }
   schneiden(m); m.classList.add('da'); ablegen(m.src);
 }, true);
-const deckel = b => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">${e(name(b))}</b>${bild(b)}${b.an ? `<span class="leih">bei ${e(b.an)}</span>` : ''}${b.vol ? `<span class="nr">${b.vol}</span>` : ''}</span>`;
+const HAKEN = '<svg class="haken" viewBox="0 0 20 20" aria-hidden="true"><path fill="#2f8a52" d="M0 0h20v20z"/><path fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.6 5.6l2.2 2.2 4-4.6"/></svg>';
+const deckel = (b, haken) => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">${e(name(b))}</b>${bild(b)}${b.an ? `<span class="leih">bei ${e(b.an)}</span>` : ''}${haken ? HAKEN : ''}${b.vol ? `<span class="nr">${b.vol}</span>` : ''}</span>`;
 
 // Deko für freie Plätze, gezeichnet auf 72 x 110, Standfläche unten
 const DEKO = {
@@ -123,7 +124,7 @@ function zeichnen() {
   $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...fremde].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
   $('plus').hidden = !!gast;
   zeige = [];
-  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b)}</button>`; };
+  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : '') + (b.fehlt || gast ? '' : b.gelesen ? ', gelesen' : ', ungelesen') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b, b.gelesen && !gast)}</button>`; };
   $('regale').innerHTML = regale.map(r => {
     // Fehlen mehrere Bände einer Reihe, steht am Ende der Reihe ein leeres Buch mit der Anzahl. Tippen klappt sie auf und zu.
     // Jede Reihe beginnt auf einem eigenen Brett, Einzelbände teilen sich eins (.neu)
@@ -242,6 +243,20 @@ function coverSichern(b, felder, zeigen = true) {
   }
   if (zeigen) detail({ ...b, ...felder });
 }
+// Cover groß: ganzes Bild oder Zuschnitt in seinen eigenen Seitenverhältnissen. Antippen daneben schließt.
+function gross(img) {
+  if (!img?.naturalWidth) return;
+  const src = img.getAttribute('src'), s = img.classList.contains('schnitt') && JSON.parse(img.dataset.s), seiten = img.naturalWidth / img.naturalHeight;
+  const g = $('gross'), rahmen = g.querySelector('div'), m = new Image();
+  const setzen = u => { if (s) m.dataset.s = JSON.stringify({ ...s, q: L.bildname(u) }); m.src = u; };
+  rahmen.style.setProperty('--r', s ? L.schnittSeiten(s.p, seiten) : seiten);
+  m.alt = name(jetzt); m.onload = () => schneiden(m);
+  setzen(src); rahmen.replaceChildren(m);
+  g.onclick = ev => { if (!rahmen.contains(ev.target)) g.close(); };
+  g.showModal();
+  // Open Library hat dasselbe Bild auch größer. Google liefert ohne Anmeldung nur 128 px Breite.
+  if (/^https:\/\/covers\.openlibrary\.org\/.*-M\.jpg/.test(src)) { const l = new Image(); l.onload = () => l.naturalWidth > img.naturalWidth && setzen(l.src); l.src = src.replace('-M.jpg', '-L.jpg'); }
+}
 const GANZ = [0, 0, 1, 0, 1, 1, 0, 1];
 let schnitt = null;
 function zuschneiden(b, img) {
@@ -304,7 +319,7 @@ function leihListe() {
 }
 function detail(b) {
   jetzt = b;
-  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : `<button class="knopf bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button> <button class="knopf zuschnitt" data-tu="zuschneiden">Zuschneiden</button>`}</div>${shops(b)}</div>
+  blatt(name(b), `<div class="kopf"><div class="links">${deckel(b, b.gelesen && !gast)}<button class="lupe" data-tu="gross" aria-label="Cover groß ansehen"></button>${gast ? '' : `<button class="glas bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button><button class="glas zuschnitt" data-tu="zuschneiden" aria-label="Cover zuschneiden"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><g transform="matrix(-1 0 0 1 24 0)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/></g><circle cx="12" cy="12.9" r=".9" fill="#fff"/></g></svg></button>`}</div><div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : gast ? '' : `<button class="textknopf gelesen" data-tu="gelesen" aria-pressed="${!!b.gelesen}">${b.gelesen ? '<span aria-hidden="true">✓</span>Gelesen' : 'Als gelesen abhaken'}</button>`}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : ''}</div>${shops(b)}</div>
   ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   <h3>Klappentext</h3>${klappentext(b)}
   ${b.fehlt || gast ? '' : `<div class="tun">${b.an ? '<button class="knopf voll" data-tu="zurueck">Ist wieder da</button>' : '<button class="knopf" data-tu="verleihen">Verleihen</button>'}<button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
@@ -425,7 +440,7 @@ function sichern(b) {
   if (b.series && !st.series[L.norm(b.series)]?.stand) reiheLaden(b.series, b.author);
   navigator.storage?.persist?.();
 }
-const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto, schnitt, an, seit }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '', ...(schnitt ? { schnitt } : {}), ...(an ? { an, seit } : {}) });
+const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto, schnitt, gelesen, an, seit }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '', ...(schnitt ? { schnitt } : {}), ...(gelesen ? { gelesen } : {}), ...(an ? { an, seit } : {}) });
 
 // ---- Gemeinsames Regal (Firebase Realtime Database über REST) ----
 const adresse = c => `https://${c.replace('~', '/lists/')}.json`;
@@ -708,6 +723,13 @@ const TU = {
   bearbeiten: () => formular(jetzt),
   genre: () => genreAendern(jetzt),
   genreNeu,
+  gelesen() {   // ohne Angabe gilt ein Buch als ungelesen
+    const da = st.books.find(x => x.id === jetzt.id);
+    if (!da) { $('d').close(); return melden('Dieses Buch steht nicht mehr im Regal.'); }
+    const { gelesen, ...b } = da, neu = gelesen ? b : { ...b, gelesen: true };
+    sichern(neu); detail(neu);
+    document.querySelector('.gelesen').focus();
+  },
   verleihen: () => verleihen(jetzt),
   zurueck: () => leihen(jetzt.id, ''),
   leihliste: leihListe,
@@ -729,6 +751,7 @@ const TU = {
     try { const t = await seiteLesen(await skaliert(f, 2000)); if (n !== lauf) return; document.querySelector('[name=blurb]').value = t.replace(/-\n(?=\p{Ll})/gu, '').replace(/([^\n])\n(?!\n)/g, '$1 ').trim(); sag('Prüfe den Text und speichere dann.'); }
     catch { if (n === lauf) sag('Der Text lässt sich nicht lesen. Versuche es mit einem neuen Foto.'); }
   }),
+  gross: () => gross(document.querySelector('.kopf .deckel img.da')),
   zuschneiden: () => zuschneiden(jetzt, document.querySelector('.kopf .deckel img.da')),
   schnittSichern() {
     const { b, q, p } = schnitt, ganz = p.every((x, i) => x === GANZ[i]);
