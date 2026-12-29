@@ -82,6 +82,15 @@ A.equal(w('Seawalkers', 'Fantasy'), 'fantasy');
 const le = L.pruefen({ books: [{ id: 'a', title: 'A', an: 'Lena', seit: '2026-12-29' }, { id: 'b', title: 'B', an: 'X', seit: '<b>' }, { id: 'c', title: 'C', an: 5 }] });
 A.deepEqual(le.books.map(b => [b.an, b.seit]), [['Lena', '2026-12-29'], ['X', ''], [undefined, undefined]]);
 A.deepEqual(L.ausFlach(L.flach(le)), le); A.equal(L.regale(le, 'genre', 'lena')[0].plaetze.length, 1);
+// Zuschnitt: die vier Ecken landen auf den Ecken des Einbands
+const ecken = [.1, .05, .9, .15, .85, .95, .2, .9], mx = L.schnittMatrix(ecken, 84, 122, 84 / 122), wo = (x, y) => { const t = mx[3] * x + mx[7] * y + mx[15]; return [(mx[0] * x + mx[4] * y + mx[12]) / t, (mx[1] * x + mx[5] * y + mx[13]) / t]; };
+const zw = [0, 2, 4, 6].map(i => wo(ecken[i] * 84, ecken[i + 1] * 122)), [zl, zo] = zw[0], [zr, zu2] = zw[2];
+A(Math.abs(zw[1][0] - zr) < .01 && Math.abs(zw[1][1] - zo) < .01 && Math.abs(zw[3][0] - zl) < .01 && Math.abs(zw[3][1] - zu2) < .01, 'Rechteck');
+A(zl <= .01 && zo <= .01 && zr >= 83.99 && zu2 >= 121.99 && Math.abs(zl + zr - 84) < .01 && Math.abs(zo + zu2 - 122) < .01, 'füllt den Einband mittig');
+A.deepEqual(L.schnittMatrix([0, 0, 1, 0, 1, 1, 0, 1], 84, 122, 84 / 122).map(Math.round), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+A(L.schnittGut(ecken)); A(!L.schnittGut([.9, .05, .1, .15, .85, .95, .2, .9])); A(!L.schnittGut([0, 0, 1, 0, 1, 1, 0, NaN])); A(!L.schnittGut([0, 0, 1, 0, .4, .3, 0, 1]));
+const sg = { q: 'https://x/', p: ecken }, sp = L.pruefen({ books: [{ id: 'a', title: 'A', schnitt: sg }, { id: 'b', title: 'B', schnitt: { q: 'x', p: '1' } }], series: { r: { vols: { 1: { schnitt: sg } } } } });
+A.deepEqual([sp.books[0].schnitt, sp.books[1].schnitt, sp.series.r.vols[1].schnitt], [sg, undefined, sg]);
 // Getrennt von der Einkaufsliste, die auf derselben Adresse liegt (siehe CLAUDE.md)
 const code = ['app.js', 'sw.js', 'logik.js', 'index.html'].map(f => require('fs').readFileSync(f, 'utf8')).join('\n'), alle = r => [...code.matchAll(r)].map(m => m[1]);
 A.deepEqual(alle(/localStorage\.(?:get|set|remove)Item\(([^,)]*)/g).filter(k => !/^KEY( \+ '-[a-z]+')?$/.test(k)), []);
