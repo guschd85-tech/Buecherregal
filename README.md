@@ -8,23 +8,20 @@
 - Suche bei Thalia, Amazon und Hugendubel bei jedem Buch
 - eigene Genres, Bücher und Reihen beliebig zuordnen
 - Gelesene Bücher bewerten (elf Kriterien, Gesamtnote, Notiz), „Lese ich gerade“ markieren, nach beidem filtern
-- Gruppe: ein Link, alle sehen gegenseitig ihre Regale
+- Regal mit einzelnen Personen teilen, zum Ansehen oder zum gemeinsamen Bearbeiten, einzelne Bücher davon ausnehmen
 - Deko auf freien Plätzen, bei bekannten Reihen passend dazu, Antippen tauscht sie aus
 - Cover zuschneiden, auch schräg, und groß ansehen
 - Gelesene Bücher abhaken, neue gelten als ungelesen
 - Verliehenes merken: an wen und seit wann
 - Klappentext beim Antippen
-- auf Wunsch ein gemeinsames Regal für mehrere Geräte
 
 Die Bücher bleiben im Browser des Geräts, solange das Regal nicht geteilt ist, Sicherung als Datei über das Menü. Fotos werden auf dem Gerät ausgewertet (Texterkennung in `lib/ocr`). Buchdaten und Klappentexte kommen von der Deutschen Nationalbibliothek, Cover von Google Books und Open Library.
 
-## Regale von anderen ansehen
+## Teilen
 
-Menü → **Teilen** → **Link zum Ansehen teilen**. Beim Empfänger erscheint das Regal oben als eigene Auswahl neben „Mein Regal“, ohne Bearbeiten. Das ist eine Sperre der App, keine der Datenbank: Der Link enthält denselben Schlüssel wie der zum gemeinsamen Regal.
+Menü → **Teilen** → Namen antippen → **Ansehen** oder **Zusammen bearbeiten**. In der Liste steht, wer in der App seinen Namen eingetragen hat.
 
-## Gemeinsam nutzen
-
-Menü → **Teilen** → Adresse einer Firebase Realtime Database eintragen → Link schicken. Die Anleitung für eine Datenbank steht in der App. Wer den Link hat, kann das Regal lesen und ändern. Den Link nicht in dieses Repository schreiben.
+Geteilte Regale liegen in einer Firebase Realtime Database unter einem geheimen Schlüssel. Das Personenverzeichnis ist öffentlich lesbar und enthält Namen und wer mit wem teilt. Die Schlüssel der Regale stehen darin nur verschlüsselt für den jeweiligen Empfänger (RSA-OAEP, privater Schlüssel nur auf dessen Gerät). „Ansehen“ ist eine Sperre der App, keine der Datenbank. Ohne Anmeldung kann sich jemand unter falschem Namen eintragen. Bücher mit „Nicht teilen“ werden nie übertragen.
 
 ## Ändern
 

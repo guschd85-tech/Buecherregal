@@ -270,7 +270,14 @@ const L = {
   passt: (b, f) => !b.fehlt && Object.entries(f).every(([n, min]) => n === 'liest' ? b.liest : (n === 'note' ? L.note(b) : b.gelesen && b.wertung?.k[n] || 0) >= min),
 
   // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON, 'd/<Dekoplatz>': JSON} ----
-  flach: st => Object.fromEntries([...st.books.map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
+  // Das geht in die Datenbank. Bücher mit privat und Reihen, in denen nur solche stehen, bleiben auf dem Gerät
+  flach: st => Object.fromEntries([...st.books.filter(b => !b.privat).map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k && !(b => b.length && b.every(x => x.privat))(st.books.filter(b => L.norm(b.series) === k))).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
+
+  // Kommt ein Regal aus der Datenbank, die privaten Bücher dieses Geräts wieder dazustellen
+  behalten(neu, alt) {
+    const p = alt.books.filter(b => b.privat), da = new Set(p.map(b => b.id));
+    return { ...neu, books: [...neu.books.filter(b => !da.has(b.id)), ...p], series: { ...Object.fromEntries(p.map(b => L.norm(b.series)).filter(k => k && alt.series[k]).map(k => [k, alt.series[k]])), ...neu.series } };
+  },
 
   // Meldung der Datenbank (Pfad und neuer Inhalt) in die flachen Einträge f übernehmen
   einspielen(f, pfad, daten) {
@@ -291,10 +298,23 @@ const L = {
 
   // conf = "Datenbank~geheimer Schlüssel"
   CONF: /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)~[A-Za-z0-9_-]{20,64}$/,
-  // Alle Teilen-Links in einem Text, auch mitten in einer Nachricht: {art: 'ansehen' | 'gruppe' | '', name, conf}
-  links: text => [...text.replace(/%7E/gi, '~').matchAll(/(?:(ansehen|gruppe)~([^~#\n]*)~)?([a-z0-9.-]+~[A-Za-z0-9_-]+)/g)].filter(m => L.CONF.test(m[3])).map(([, art = '', name = '', conf]) => { try { name = decodeURIComponent(name); } catch {} return { art, name: name.trim().slice(0, 30), conf }; }),
-  // Mitglieder einer Gruppe aus der Datenbank: {<Schlüssel des Regals>: JSON {name, conf}}. Unlesbares wird übergangen.
-  leute: g => Object.values(g && typeof g === 'object' ? g : {}).flatMap(v => { try { const { name, conf } = JSON.parse(v); return typeof name === 'string' && name.trim() && L.CONF.test(conf) ? [{ name: name.trim().slice(0, 30), conf }] : []; } catch { return []; } }).sort((a, b) => a.name.localeCompare(b.name, 'de')),
+  // Personenverzeichnis aus der Datenbank, Unlesbares wird übergangen:
+  //   p/<id> = JSON {name, key: öffentlicher Schlüssel}
+  //   z/<an>_<von> = "a:…" (ansehen) oder "g:…" (gemeinsam führen), dahinter das Regal, verschlüsselt für den Empfänger
+  personen(d) {
+    const p = d?.p && typeof d.p === 'object' ? d.p : {}, z = d?.z && typeof d.z === 'object' ? d.z : {}, id = /^[a-z0-9]{16}$/;
+    return {
+      leute: Object.entries(p).flatMap(([k, v]) => { try { const { name, key } = JSON.parse(v); return id.test(k) && typeof name === 'string' && name.trim() && /^[A-Za-z0-9+/=]{300,500}$/.test(key) ? [{ id: k, name: name.trim().slice(0, 30), key }] : []; } catch { return []; } }).sort((a, b) => a.name.localeCompare(b.name, 'de')),
+      geteilt: Object.entries(z).flatMap(([k, v]) => { const [an, von, mehr] = k.split('_'), m = typeof v === 'string' && v.match(/^([ag]):([A-Za-z0-9+/=]{300,500})$/); return !mehr && id.test(an) && id.test(von) && m ? [{ an, von, art: m[1], daten: m[2] }] : []; }),
+    };
+  },
+  // Link zu einem Regal in der Adresse: "#ansehen~Name~Regal" (art, name) oder "#Regal"
+  link(text) {
+    const m = text.replace(/%7E/gi, '~').match(/^#(?:(ansehen)~([^~]*)~)?(.+)$/);
+    if (!m || !L.CONF.test(m[3])) return null;
+    let name = m[2] || ''; try { name = decodeURIComponent(name); } catch {}
+    return { art: m[1] || '', name: name.trim().slice(0, 30), conf: m[3] };
+  },
 
   // Dasselbe Buch, auch in anderer Ausgabe
   gleich: (a, b) => !!(a.isbn && a.isbn === b.isbn || L.norm(a.title + ' ' + a.author) === L.norm(b.title + ' ' + b.author) || a.series && a.vol && a.vol === b.vol && L.norm(a.series) === L.norm(b.series)),
@@ -313,7 +333,7 @@ const L = {
     const t = v => typeof v === 'string' ? v : '', dnb = v => /^https:\/\/services\.dnb\.de\//.test(t(v)) ? v : '', liste = v => Array.isArray(v) ? v : [], paare = o => Object.entries(o && typeof o === 'object' ? o : {});
     return {
       books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
-        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) })),
+        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(b.privat === true ? { privat: true } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) })),
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
         total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
         vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}), ...schnitt(v.schnitt) }])),

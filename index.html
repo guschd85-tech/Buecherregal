@@ -38,6 +38,13 @@ h1{font:600 24px/1.15 Georgia,"Times New Roman",serif;margin:0;flex:1}
 #wessen [aria-pressed=true]{background:var(--papier);color:var(--tinte)}
 .fremd{justify-content:space-between;border-top:1px solid var(--linie);padding:6px 0}.fremd .knopf{width:auto;min-height:34px;margin:0;padding:3px 12px;font-size:14px}
 
+.person,.art{display:block;width:100%;text-align:left;border:1px solid var(--linie);border-radius:10px;background:none;padding:11px 14px;margin:8px 0;font-size:16px}
+.person span,.art span{display:block;margin-top:3px;font-size:14px;line-height:1.4;color:var(--grau)}
+.art[aria-pressed=true]{border:2px solid #2f8a52;padding:10px 13px}
+.text{border:0;background:none;padding:6px 0;font-size:inherit;text-decoration:underline;text-underline-offset:3px}
+.person span:empty{display:none}
+.zeile+#meldung:empty{min-height:0;margin:0}
+
 /* Regal: jede Rasterzeile bekommt ihr eigenes Brett */
 section{margin:20px 0 0}
 section+section{margin-top:32px}
@@ -81,6 +88,8 @@ url(deko/Holz.webp) 0 0/320px 24px,var(--holz)}
 .zeichen{position:absolute;z-index:2;left:9px;top:-1px;width:12px;height:25px;filter:drop-shadow(0 1px 1px #0008)}   /* Lesezeichen: lese ich gerade */
 .deckel:has(.zeichen) b{margin-top:30px}
 .deckel:has(.leih) .zeichen{top:21px}.deckel:has(.leih):has(.zeichen) b{margin-top:52px}
+.schloss{position:absolute;z-index:1;left:5px;bottom:4px;width:24px;height:24px;padding:4px;border-radius:12px;background:var(--papier);color:var(--tinte)}.links .schloss{display:none}
+.privat .schloss{position:static;flex:none;width:18px;height:18px;padding:0;background:none}.privat[aria-pressed=true]{color:var(--tinte);font-weight:500;text-decoration:none}
 .liest .zeichen{position:static;flex:none;width:9px;height:18px;filter:none}p.liest{display:flex;align-items:center;gap:7px}
 .liest[aria-pressed=true]{color:#a63a24;font-weight:500;text-decoration:none}
 /* Bewertung */

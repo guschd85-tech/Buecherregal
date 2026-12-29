@@ -107,9 +107,14 @@ A.deepEqual(wb.books.map(L.note), [8, 4, 0, 0]);   // C ist nicht gelesen
 const fi = f => wb.books.filter(b => L.passt(b, f)).map(b => b.title).join('');
 A.deepEqual([fi({}), fi({ note: 5 }), fi({ romantik: 7 }), fi({ stil: 8, note: 4 }), fi({ liest: true }), fi({ liest: true, romantik: 1 })], ['ABCD', 'A', 'A', 'AB', 'B', '']);
 const gc = 'x.europe-west1.firebasedatabase.app~' + 'a'.repeat(24);
-A.deepEqual(L.leute({ a: JSON.stringify({ name: ' Tom ', conf: gc }), b: JSON.stringify({ name: 'Ada', conf: gc + 'b' }), c: '{', d: JSON.stringify({ name: 'Böse', conf: 'evil.com~' + 'a'.repeat(24) }), e: JSON.stringify({ name: 5, conf: gc }), f: null }), [{ name: 'Ada', conf: gc + 'b' }, { name: 'Tom', conf: gc }]); A.deepEqual(L.leute(null), []);
 const gl = (a, b) => L.gleich({ title: 'A', author: 'X', isbn: '', series: '', vol: 0, ...a }, { title: 'B', author: 'X', isbn: '', series: '', vol: 0, ...b });
 A.deepEqual([gl({}, {}), gl({ isbn: '1' }, { isbn: '1' }), gl({ title: 'b' }, {}), gl({ series: 'S', vol: 2 }, { series: 's', vol: 2 }), gl({ series: 'S', vol: 2 }, { series: 's', vol: 3 }), gl({ series: 'S' }, { series: 'S' })], [false, true, true, true, false, false]);
 A.deepEqual([{ gelesen: true, wertung: { k: { spice: 3 } } }, { gelesen: true, wertung: { k: {}, note: 5 } }, { gelesen: true, wertung: { k: {}, text: 'x' } }, { wertung: { k: {}, note: 5 } }, { gelesen: true }].map(L.bewertet), [true, true, false, false, false]);
-A.deepEqual(L.links('Hallo! https://x.de/B/#ansehen~Lena%20M~' + gc + ' Liebe Grüße\nhttps://x.de/B/#gruppe%7ELese%7E' + gc + '\n#' + gc + ' evil.com~' + 'a'.repeat(24)), [{ art: 'ansehen', name: 'Lena M', conf: gc }, { art: 'gruppe', name: 'Lese', conf: gc }, { art: '', name: '', conf: gc }]); A.deepEqual(L.links('nichts'), []);
+A.deepEqual(L.link('#ansehen~Lena%20M~' + gc), { art: 'ansehen', name: 'Lena M', conf: gc }); A.deepEqual(L.link('#' + gc), { art: '', name: '', conf: gc }); A.equal(L.link('#evil.com~' + 'a'.repeat(24)), null); A.equal(L.link(''), null);
+const pk = 'A'.repeat(392), i1 = 'a'.repeat(16), i2 = 'b'.repeat(16);
+A.deepEqual(L.personen({ p: { [i1]: JSON.stringify({ name: ' Tom ', key: pk }), [i2]: JSON.stringify({ name: 'Ada', key: pk }), x: JSON.stringify({ name: 'Kurz', key: pk }), ['c'.repeat(16)]: JSON.stringify({ name: 'Ohne' }), ['d'.repeat(16)]: '{' }, z: { [i1 + '_' + i2]: 'g:' + pk, [i2 + '_' + i1]: 'x:' + pk, quatsch: 'a:' + pk } }), { leute: [{ id: i2, name: 'Ada', key: pk }, { id: i1, name: 'Tom', key: pk }], geteilt: [{ an: i1, von: i2, art: 'g', daten: pk }] }); A.deepEqual(L.personen(null), { leute: [], geteilt: [] });
+const pv = { books: [{ id: '1', title: 'A', series: 'S', privat: true }, { id: '2', title: 'B', series: 'T', privat: true }, { id: '3', title: 'C', series: 'T' }], series: { s: { total: 1 }, t: { total: 2 }, u: { total: 3 } }, deko: {} };
+A.deepEqual(Object.keys(L.flach(pv)), ['b/3', 's/t', 's/u']);
+A.deepEqual((x => [x.books.map(b => b.title), x.series])(L.behalten({ books: [{ id: '1', title: 'fremd' }, { id: '4', title: 'D' }], series: { t: { total: 9 } } }, pv)), [['D', 'A', 'B'], { s: { total: 1 }, t: { total: 9 } }]);
+A.equal(L.pruefen(pv).books.filter(b => b.privat).length, 2);
 console.log('Logik in Ordnung');
