@@ -72,6 +72,9 @@ dialog::backdrop{background:#0009}
 .tun .knopf{flex:1 1 40%;width:auto;min-height:36px;margin:0;padding:4px 10px;font-size:14px}
 .knopf.voll{background:var(--tinte);color:var(--papier)}
 .knopf.weg{border-color:var(--akzent);color:var(--akzent)}
+/* Nur ohne Cover oder bei selbst gewähltem Bild */
+.kopf .bildwahl{width:auto;min-height:34px;padding:3px 12px;font-size:14px}
+.kopf:has(.deckel img.da) .bildwahl:not(.eigen){display:none}
 /* Shops fliegen wie das Menü der Einkaufsliste aus dem Knopf heraus */
 .shops{position:relative;z-index:2;flex:none;margin:0 0 0 auto;align-self:flex-start}
 .shops summary{list-style:none;position:relative;z-index:1;width:40px;height:40px;min-height:0;border-radius:50%;background:var(--tinte);color:var(--papier);display:grid;place-items:center}

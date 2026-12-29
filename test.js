@@ -66,4 +66,7 @@ A.deepEqual(Object.keys(f), ['b/z', 'b/kaputt']);
 const zu = L.dazu(g, { books: [{ id: 'q', title: 'anders', author: '', isbn: '9783551551672' }, { id: 'r', title: 'C', author: 'X', isbn: '', series: 'Alt', vol: 3 }], series: {} });
 A.deepEqual(zu.books.map(b => b.id + b.series), ['aNeu', 'rNeu']);   // doppeltes Buch entfällt, umbenannte Reihe wird erkannt
 A.deepEqual(L.pruefen({ books: [], series: { x: { total: '9', vols: { 1: { isbn: '<img>', vol: '"' }, '1x': {} } }, '<b>': {} } }).series, { x: { total: 9, vols: { 1: { title: '', isbn: '', blurbUrl: '', alt: [] } } } });
+const eigen = L.pruefen({ books: [], series: { x: { vols: { 1: { cover: 'data:image/jpeg;base64,AA' }, 2: { cover: 'https://x/' } } } } });
+A.deepEqual([eigen.series.x.vols[1].cover, eigen.series.x.vols[2].cover], ['data:image/jpeg;base64,AA', undefined]);
+A.equal(L.plaetze('X', [{ title: 'Z', series: 'X', vol: 2 }], eigen.series.x)[0].cover, 'data:image/jpeg;base64,AA');
 console.log('Logik in Ordnung');
