@@ -257,6 +257,40 @@ function gross(img) {
   // Open Library hat dasselbe Bild auch größer. Google liefert ohne Anmeldung nur 128 px Breite.
   if (/^https:\/\/covers\.openlibrary\.org\/.*-M\.jpg/.test(src)) { const l = new Image(); l.onload = () => l.naturalWidth > img.naturalWidth && setzen(l.src); l.src = src.replace('-M.jpg', '-L.jpg'); }
 }
+// Cover, die andere für dasselbe Buch haben. Dafür werden ihre Regale einmal ganz geladen, ohne Internet hilft die gemerkte Fassung.
+async function regalHolen(f) {
+  if (gast?.conf === f.conf && gast.st) return gast.st;
+  let d;
+  try { const r = await fetch(adresse(f.conf)); d = r.ok && await r.json(); } catch {}
+  if (d) { const flach = {}; L.einspielen(flach, '/', d); return L.ausFlach(flach); }
+  return L.ausFlach(await (await (await caches.open('gaeste')).match(kopie(f.conf))).json());
+}
+async function coverWahl(b) {
+  if (!b) return;
+  blatt('Cover übernehmen', `<p><b>${e(name(b))}</b></p><p id="meldung" role="status">Cover der anderen werden geladen …</p><div class="coverwahl"></div>`);
+  const n = lauf, leute = alle(), regale = await Promise.allSettled(leute.map(regalHolen));
+  if (n !== lauf) return;
+  const mein = st.books.find(x => x.id === b.id), bilder = new Map();
+  if (!mein) { $('d').close(); return melden('Dieses Buch steht nicht mehr im Regal.'); }
+  // Gleiche Bilder mit gleichem Zuschnitt stehen nur einmal da
+  const dazu = (x, wer) => { const q = L.cover(x, st.series[L.norm(x.series)]); if (!q.length) return; const k = [L.bildname(q[0]), x.cover || !x.foto ? '' : L.bildname(x.foto), JSON.stringify(x.schnitt?.p)].join(' '), da = bilder.get(k); if (da) da.wer.push(wer); else bilder.set(k, { x, wer: [wer] }); };
+  dazu(mein, 'Du');
+  regale.forEach((r, i) => { const x = r.value?.books.find(y => L.gleich(y, mein)); if (x) dazu(x, leute[i].name); });
+  const weg = leute.filter((f, i) => !regale[i].value).map(f => f.name);
+  document.querySelector('.coverwahl').innerHTML = [...bilder.values()].map(({ x, wer }) => `<button data-cover="${wer.includes('Du') ? '' : e(JSON.stringify(x.schnitt || {}))}" aria-pressed="${wer.includes('Du')}">${deckel({ ...x, vol: 0, an: '', liest: false })}<span>${e(wer.join(', '))}</span></button>`).join('');
+  const andere = [...bilder.values()].filter(({ wer }) => !wer.includes('Du')).length;
+  sag((andere ? 'Tippe das Cover an, das du in deinem Regal haben willst.' : 'Die anderen haben für dieses Buch kein anderes Cover.') + (weg.length ? ` Nicht erreichbar: ${weg.join(', ')}.` : ''));
+  $('meldung').dataset.id = mein.id;
+}
+function coverNehmen(knopf) {
+  const img = knopf.querySelector('img.da'), b = st.books.find(x => x.id === $('meldung').dataset.id);
+  if (!knopf.dataset.cover || !img || !b) return;   // eigenes Cover oder noch nicht geladen
+  if (eigen(b) && !confirm('Dein eigenes Bild für dieses Buch ersetzen?')) return;
+  const cover = img.getAttribute('src'), s = JSON.parse(knopf.dataset.cover);
+  coverSichern(b, { cover, schnitt: s.q === L.bildname(cover) ? s : undefined }, !gast);
+  if (gast) $('d').close();
+  melden('Cover steht jetzt in deinem Regal.');
+}
 const GANZ = [0, 0, 1, 0, 1, 1, 0, 1];
 let schnitt = null;
 function zuschneiden(b, img) {
@@ -382,9 +416,9 @@ function detail(b) {
   jetzt = b;
   blatt(name(b), `<div class="kopf"><div class="links">${deckel(b, b.gelesen && !gast)}<button class="lupe" data-tu="gross" aria-label="Cover groß ansehen"></button>${gast ? '' : `<button class="glas bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button><button class="glas zuschnitt" data-tu="zuschneiden" aria-label="Cover zuschneiden"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><g transform="matrix(-1 0 0 1 24 0)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/></g><circle cx="12" cy="12.9" r=".9" fill="#fff"/></g></svg></button>`}</div><div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : gast ? '' : `<button class="textknopf gelesen" data-tu="gelesen" aria-pressed="${!!b.gelesen}">${b.gelesen ? '<span aria-hidden="true">✓</span>Gelesen' : 'Als gelesen abhaken'}</button><button class="textknopf liest" data-tu="liest" aria-pressed="${!!b.liest}">${b.liest ? `${LESEZEICHEN}Lese ich gerade` : 'Lese ich gerade'}</button>`}${gast && b.liest ? `<p class="liest">${LESEZEICHEN}<b>Wird gerade gelesen</b></p>` : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : ''}</div>${shops(b)}</div>
   ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
-  ${bewertung(b)}
+  ${gast && st.books.some(x => L.gleich(x, b)) ? '<button class="knopf uebernehmen" data-tu="coverWahl">Cover übernehmen</button>' : ''}${bewertung(b)}
   <h3>Klappentext</h3>${klappentext(b)}
-  ${b.fehlt || gast ? '' : `<div class="tun">${b.an ? '<button class="knopf voll" data-tu="zurueck">Ist wieder da</button>' : '<button class="knopf" data-tu="verleihen">Verleihen</button>'}<button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
+  ${b.fehlt || gast ? '' : `<div class="tun">${b.an ? '<button class="knopf voll" data-tu="zurueck">Ist wieder da</button>' : '<button class="knopf" data-tu="verleihen">Verleihen</button>'}<button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button>${alle().length ? '<button class="knopf" data-tu="coverWahl">Cover von anderen</button>' : ''}<button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
 }
 
 function hinzu(text = '', meldung = '') {
@@ -856,6 +890,7 @@ const TU = {
     sichern(neu); detail(neu);
     document.querySelector('button.liest').focus();
   },
+  coverWahl: () => coverWahl(gast ? st.books.find(x => L.gleich(x, jetzt)) : jetzt),
   bewerten: () => bewerten(st.books.find(x => x.id === jetzt.id) || jetzt),
   vorschlag() { const f = document.querySelector('[data-form=wertung]'); f.dataset.hand = ''; noteZeigen(f); f.elements.note.focus(); },
   filterAus() { filter = {}; $('d').close(); zeichnen(); },
@@ -947,6 +982,7 @@ document.addEventListener('click', ev => {
   else if (d.leih) detail(sicht().books.find(b => b.id === d.leih));
   else if (d.regal) regalZeigen(alle()[d.regal - 1]);
   else if (d.gruppe) { const g = gruppen[d.gruppe]; gruppeZeigen(g); gruppeLaden(g).then(() => gruppeJetzt === g && document.querySelector('[data-tu=gruppenLink]') && gruppeZeigen(g)).catch(() => {}); }
+  else if (d.cover !== undefined) coverNehmen(b);
   else if (d.mitglied) {
     const g = gruppeJetzt, f = g.leute.find(x => x.conf === d.mitglied);
     if (f && confirm(`${f.name} für alle aus der Gruppe entfernen?`)) mitgliedWeg(g, f.conf).then(ok => ok && gruppeZeigen(g));
@@ -1051,7 +1087,7 @@ const UEBER = [
   <p>Genre, Reihe und Band füllt die App aus, soweit sie bekannt sind. Prüfe sie kurz, bevor du das Buch ins Regal stellst.</p>`],
   ['Bücher bearbeiten', `<p>Tippe ein Buch im Regal an:</p><ul><li><b>Als gelesen abhaken:</b> Das Cover bekommt eine grüne Ecke. Neue Bücher gelten als ungelesen.</li><li><b>Lese ich gerade:</b> Das Cover bekommt ein rotes Lesezeichen. Das geht auch bei mehreren Büchern gleichzeitig.</li><li><b>Bearbeiten:</b> Titel, Autor, Band oder Klappentext ändern.</li><li><b>Verleihen:</b> merkt sich, wer das Buch hat und seit wann. „Ist wieder da“ beendet das.</li><li><b>Einkaufswagen:</b> sucht das Buch bei Thalia, Amazon oder Hugendubel.</li><li><b>Entfernen:</b> nimmt es aus dem Regal.</li></ul>`],
   ['Bewerten und filtern', `<ul><li><b>Bewerten:</b> Buch öffnen und als gelesen abhaken, dann „Bewerten“ antippen. Jedes Kriterium geht von 1 bis 10. Was du nicht bewerten willst, bleibt ganz links.</li><li><b>Gesamtnote:</b> Die App schlägt den Durchschnitt der Kriterien vor. Du kannst die Note selbst verschieben. Spice und Romantik zählen nicht mit.</li><li><b>Filtern:</b> Tippe auf das Filter-Symbol neben der Suche und wähle, was ein Buch mindestens haben soll, zum Beispiel Romantik ab 7.</li></ul>`],
-  ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> erscheint unter dem Buch, wenn kein Cover gefunden wurde.</li></ul>`],
+  ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> erscheint unter dem Buch, wenn kein Cover gefunden wurde.</li><li><b>Cover von anderen übernehmen:</b> Öffne dein Buch und tippe auf „Cover von anderen“. Du siehst alle Cover, die die anderen für dieses Buch haben, und tippst das gewünschte an.</li></ul>`],
   ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
   ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Menü ⋮, dann „Nach neuen Bänden suchen“.</li></ul>`],
   ['Deko', `<p>Auf freien Plätzen stehen Pflanzen, Lampen und mehr. Zu manchen Reihen gibt es passende Stücke, zum Beispiel einen goldenen Babydrachen. Tippe die Deko an, um sie auszutauschen.</p>`],

@@ -293,6 +293,9 @@ const L = {
   // Mitglieder einer Gruppe aus der Datenbank: {<Schlüssel des Regals>: JSON {name, conf}}. Unlesbares wird übergangen.
   leute: g => Object.values(g && typeof g === 'object' ? g : {}).flatMap(v => { try { const { name, conf } = JSON.parse(v); return typeof name === 'string' && name.trim() && L.CONF.test(conf) ? [{ name: name.trim().slice(0, 30), conf }] : []; } catch { return []; } }).sort((a, b) => a.name.localeCompare(b.name, 'de')),
 
+  // Dasselbe Buch, auch in anderer Ausgabe
+  gleich: (a, b) => !!(a.isbn && a.isbn === b.isbn || L.norm(a.title + ' ' + a.author) === L.norm(b.title + ' ' + b.author) || a.series && a.vol && a.vol === b.vol && L.norm(a.series) === L.norm(b.series)),
+
   // Eigenes Regal beim Beitritt dazustellen, ohne doppelte Bücher
   dazu(fern, mein) {
     const n = b => L.norm(b.title + ' ' + b.author);
