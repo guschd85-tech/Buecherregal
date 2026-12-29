@@ -751,6 +751,7 @@ const TU = {
     try { const t = await seiteLesen(await skaliert(f, 2000)); if (n !== lauf) return; document.querySelector('[name=blurb]').value = t.replace(/-\n(?=\p{Ll})/gu, '').replace(/([^\n])\n(?!\n)/g, '$1 ').trim(); sag('Prüfe den Text und speichere dann.'); }
     catch { if (n === lauf) sag('Der Text lässt sich nicht lesen. Versuche es mit einem neuen Foto.'); }
   }),
+  ueber: () => blatt('Über die App', `<div class="ueber">${UEBER.map(([t, x], i) => `<details name="ueber"${i ? '' : ' open'}><summary>${t}</summary>${x}</details>`).join('')}</div>`),
   gross: () => gross(document.querySelector('.kopf .deckel img.da')),
   zuschneiden: () => zuschneiden(jetzt, document.querySelector('.kopf .deckel img.da')),
   schnittSichern() {
@@ -883,8 +884,26 @@ document.addEventListener('submit', ev => {
   if (neu) hinzu('', `„${b.title}“ steht im Regal. Gleich das nächste?`); else $('d').close();
 });
 $('plus').onclick = () => hinzu();
+// ---- Über die App: Titel und Text. Beim Ändern von Knöpfen und Abläufen hier mitziehen. ----
+const UEBER = [
+  ['Was die App macht', `<p>Dein Bücherregal von zu Hause, immer dabei. Du siehst, was du hast, welche Bände einer Reihe fehlen, was du gelesen und was du verliehen hast.</p>
+  <p>Deine Bücher bleiben auf deinem Gerät, solange du das Regal nicht teilst. Titel, Cover und Klappentexte kommen aus dem Internet.</p>`],
+  ['Auf den Home-Bildschirm', `<p><b>iPhone</b></p><ol><li>Diese Seite in <b>Safari</b> öffnen.</li><li>Auf das Teilen-Symbol tippen, manchmal steckt es hinter ⋯.</li><li>„Zum Home-Bildschirm“, dann „Hinzufügen“.</li></ol>
+  <p><b>Android</b></p><ol><li>Diese Seite in <b>Chrome</b> öffnen.</li><li>Oben rechts auf ⋮ tippen.</li><li>„Zum Startbildschirm hinzufügen“ oder „App installieren“.</li></ol>
+  <p><b>Wichtig beim iPhone:</b> Safari und das Symbol speichern getrennt. Lege das Symbol am besten an, bevor du Bücher einträgst. Hast du schon welche in Safari, nimm sie über „Sicherung speichern“ und „Sicherung laden“ mit.</p>
+  <p>Lösche das Symbol nicht ohne Sicherung, sonst können deine Bücher weg sein.</p>`],
+  ['Bücher hinzufügen', `<p>Tippe auf „Buch hinzufügen“. Es gibt vier Wege:</p><ul><li>Strichcode auf der Rückseite scannen</li><li>Cover oder Rückseite fotografieren</li><li>ISBN oder Titel eintippen</li><li>von Hand eintragen</li></ul>
+  <p>Genre, Reihe und Band füllt die App aus, soweit sie bekannt sind. Prüfe sie kurz, bevor du das Buch ins Regal stellst.</p>`],
+  ['Bücher bearbeiten', `<p>Tippe ein Buch im Regal an:</p><ul><li><b>Als gelesen abhaken:</b> Das Cover bekommt eine grüne Ecke. Neue Bücher gelten als ungelesen.</li><li><b>Bearbeiten:</b> Titel, Autor, Band oder Klappentext ändern.</li><li><b>Verleihen:</b> merkt sich, wer das Buch hat und seit wann. „Ist wieder da“ beendet das.</li><li><b>Einkaufswagen:</b> sucht das Buch bei Thalia, Amazon oder Hugendubel.</li><li><b>Entfernen:</b> nimmt es aus dem Regal.</li></ul>`],
+  ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> erscheint unter dem Buch, wenn kein Cover gefunden wurde.</li></ul>`],
+  ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
+  ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Menü ⋮, dann „Nach neuen Bänden suchen“.</li></ul>`],
+  ['Deko', `<p>Auf freien Plätzen stehen Pflanzen, Lampen und mehr. Tippe die Deko an, um sie auszutauschen.</p>`],
+  ['Teilen und sichern', `<p>Unter Menü ⋮, dann „Teilen“ kannst du anderen dein Regal zeigen, ein Regal gemeinsam führen oder nur die App weitergeben.</p>
+  <p>„Sicherung speichern“ legt dein Regal als Datei ab. „Sicherung laden“ holt es zurück und ersetzt dabei das aktuelle Regal.</p>`],
+];
 $('menue').onclick = () => blatt('Einstellungen', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
-  <button class="knopf voll" data-tu="teilen">Teilen</button>  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button>
+  <button class="knopf voll" data-tu="teilen">Teilen</button>  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button><button class="knopf" data-tu="ueber">Über die App</button>
   <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`);
 $('suche').oninput = zeichnen;
 zeichnen();

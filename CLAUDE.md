@@ -8,4 +8,5 @@ Das Bücherregal und die Einkaufsliste (`guschd85-tech/Einkaufsliste`) sind zwei
   - Caches nur `buecherregal`, `cover` und `gaeste`, nie alle Caches löschen
   - Service Worker nur für `/Buecherregal/`
   - nichts lesen oder schreiben, was der Einkaufsliste gehört (`ek-…`, Cache `ek`)
+- Ändert sich, wie etwas bedient wird, auch die Erklärungen `UEBER` in `app.js` anpassen.
 - `node test.js` prüft das vor jeder Veröffentlichung.
