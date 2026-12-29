@@ -32,6 +32,11 @@ h1{font:600 24px/1.15 Georgia,"Times New Roman",serif;margin:0;flex:1}
 .wahl button{border:0;background:none;height:34px;padding:0 14px;font-size:15px;border-radius:6px}
 .wahl [aria-pressed=true]{background:var(--papier);color:var(--tinte)}
 
+#wessen{display:flex;gap:6px;overflow-x:auto;margin:8px -16px 6px;padding:2px 16px}
+#wessen button{flex:none;height:36px;padding:0 15px;border:1px solid #b9cac580;border-radius:18px;background:none;font-size:15px}
+#wessen [aria-pressed=true]{background:var(--papier);color:var(--tinte)}
+.fremd{justify-content:space-between;border-top:1px solid var(--linie);padding:6px 0}.fremd .knopf{width:auto;min-height:34px;margin:0;padding:3px 12px;font-size:14px}
+
 /* Regal: jede Rasterzeile bekommt ihr eigenes Brett */
 section{margin:20px 0 0}
 section h2{font:600 17px/1.2 Georgia,serif;margin:0 0 6px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -127,6 +132,7 @@ pre{margin:8px 0 0;padding:10px;border-radius:8px;background:#fff;font-size:13px
 <div class="innen">
 <header>
   <div class="zeile"><h1>Mein Bücherregal</h1><button class="rund" id="menue" aria-label="Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div>
+  <div id="wessen" role="group" aria-label="Welches Regal" hidden></div>
   <p id="zahl"></p>
   <div class="filter"><input id="suche" type="search" placeholder="Im Regal suchen" aria-label="Im Regal suchen">
   <div class="wahl" role="group" aria-label="Sortierung"><button data-art="genre">Genre</button><button data-art="reihe">Reihe</button></div></div>

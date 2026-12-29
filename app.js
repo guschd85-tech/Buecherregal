@@ -10,6 +10,11 @@ let conf = localStorage.getItem(KEY + '-teilen') || '', gemerkt = L.flach(st), u
 if (!CONF.test(conf)) conf = '';
 try { ungesendet = new Set(JSON.parse(localStorage.getItem(KEY + '-ungesendet'))); } catch {}
 
+// Regale von anderen, nur zum Ansehen: fremde = [{name, conf}], gast = das gerade gezeigte samt Inhalt (st, null solange es lädt). null = eigenes Regal
+let fremde = [], gast = null, gastQuelle = null;
+try { fremde = JSON.parse(localStorage.getItem(KEY + '-fremde')).filter(f => typeof f.name === 'string' && CONF.test(f.conf)); } catch {}
+const sicht = () => gast ? gast.st || { books: [], series: {}, deko: {} } : st;
+
 function merken() {
   try { localStorage.setItem(KEY + '-ungesendet', JSON.stringify([...ungesendet])); localStorage.setItem(KEY, JSON.stringify(st)); } catch { melden('Speicher voll: Änderung nicht gesichert.'); }
 }
@@ -34,7 +39,7 @@ let gutZeit;
 const gutMerken = () => { clearTimeout(gutZeit); gutZeit = setTimeout(() => { try { localStorage.setItem(KEY + '-cover', JSON.stringify(gut)); } catch {} }, 500); };
 for (const k in gut) if (gut[k] < 0 && Date.now() + gut[k] > 864e5) delete gut[k];   // nach einem Tag noch einmal suchen
 const bild = b => {
-  const q = L.cover(b, st.series[L.norm(b.series)]), i = gut[L.coverName(q)];
+  const q = L.cover(b, sicht().series[L.norm(b.series)]), i = gut[L.coverName(q)];
   return !q.length || i < 0 ? '' : `<img src="${e(q[i || 0])}" data-q="${e(q.join(' '))}" data-i="${i || 0}" alt=""${i >= 0 ? ' class="da"' : ' loading="lazy"'}>`;
 };
 function naechstes(img) {
@@ -74,6 +79,7 @@ const REIHUM = Object.keys(DEKO).slice(0, 5);
 function deko() {
   document.querySelectorAll('.deko').forEach(x => x.remove());
   let nr = 0, fantasie = 0;
+  const wahl = sicht().deko;
   for (const regal of document.querySelectorAll('.regal')) {
     const spalten = getComputedStyle(regal).gridTemplateColumns.split(' ').length, gruppen = [];
     for (const t of regal.children) if (t.classList.contains('neu') || !gruppen.length) gruppen.push([t]); else gruppen.at(-1).push(t);
@@ -83,8 +89,8 @@ function deko() {
       if (frei && wesen === 'fantasy') wesen = ['Drache', '', 'Ork', ''][fantasie++ % 4];
       const platz = buecher[0]?.series ? 's ' + L.norm(buecher[0].series) : 'e ' + L.norm(regal.parentElement.dataset.brett);
       const stueck = (i, nummer, von) => {
-        const k = nummer + platz, n = Object.hasOwn(DEKO, st.deko[k]) ? st.deko[k] : von;
-        return `<button class="deko" data-deko="${e(k)}" aria-label="Deko ${n}, ändern" style="grid-column-start:${i}"><svg viewBox="0 0 72 110" aria-hidden="true">${DEKO[n]}</svg></button>`;
+        const k = nummer + platz, n = Object.hasOwn(DEKO, wahl[k]) ? wahl[k] : von;
+        return `<button class="deko" data-deko="${e(k)}" ${gast ? 'disabled aria-hidden="true"' : `aria-label="Deko ${n}, ändern"`} style="grid-column-start:${i}"><svg viewBox="0 0 72 110" aria-hidden="true">${DEKO[n]}</svg></button>`;
       };
       if (frei) g.at(-1).insertAdjacentHTML('afterend', (frei > 4 ? stueck(spalten - Math.floor(frei / 2), 2, REIHUM[(nr + 1) % 5]) : '') + stueck(spalten, 1, wesen || REIHUM[nr % 5]));
       nr += 2;
@@ -100,7 +106,14 @@ function dekoWaehlen(k) {
 }
 
 function zeichnen() {
-  const regale = L.regale(st, art, $('suche').value);
+  const st = sicht();
+  let regale = L.regale(st, art, $('suche').value);
+  // Bei anderen zählt nur, was wirklich da ist
+  if (gast) regale = regale.map(r => ({ ...r, plaetze: r.plaetze.filter(b => !b.fehlt) })).filter(r => r.plaetze.length);
+  document.querySelector('h1').textContent = gast ? `Bücher von ${gast.name}` : 'Mein Bücherregal';
+  $('wessen').hidden = !fremde.length;
+  $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...fremde].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
+  $('plus').hidden = !!gast;
   zeige = [];
   const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : ''))}">${deckel(b)}</button>`; };
   $('regale').innerHTML = regale.map(r => {
@@ -115,11 +128,11 @@ function zeichnen() {
       return (zeigen ? kachel(b, neu) : '') + (ende ? `<button class="buch fehlt mehr" data-mehr="${e(k)}" aria-expanded="${auf}" aria-label="${e(b.series)}: ${n} fehlende Bände ${auf ? 'zuklappen' : 'zeigen'}"><span class="deckel">${auf ? '<span>wieder<br>schließen</span>' : `<span><strong>${n}</strong>fehlen</span>`}</span></button>` : '');
     }).join('');
     const da = r.plaetze.filter(b => !b.fehlt).length, fehlt = r.plaetze.length - da;
-    const stift = art === 'reihe' && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';
+    const stift = !gast && art === 'reihe' && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';
     return `<section data-brett="${e(r.name)}"><h2><span>${e(r.name)}${stift}</span><small>${da} da${fehlt ? `, ${fehlt} fehlen` : ''}</small></h2><div class="regal">${html}</div></section>`;
-  }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
-  $('genreNeu').hidden = art !== 'genre' || !st.books.length;
-  const fehlt = L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
+  }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : gast ? `<p class="leer">${gast.st ? 'Hier stehen noch keine Bücher.' : gast.fehler || 'Wird geladen …'}</p>` : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
+  $('genreNeu').hidden = gast || art !== 'genre' || !st.books.length;
+  const fehlt = gast ? 0 : L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
   $('zahl').textContent = st.books.length ? `${st.books.length} ${st.books.length === 1 ? 'Buch' : 'Bücher'}${fehlt ? `, ${fehlt} fehlen in deinen Reihen` : ''}` : '';
   document.querySelectorAll('[data-art]').forEach(b => b.setAttribute('aria-pressed', b.dataset.art === art));
   deko();
@@ -204,15 +217,15 @@ $('d').addEventListener('click', ev => { if (ev.target === $('d')) $('d').close(
 let jetzt = null, treffer = [], eigenesCover = '';
 const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
   : b.blurbUrl && navigator.onLine ? `<iframe src="${e(b.blurbUrl)}" title="Klappentext" sandbox="allow-popups" referrerpolicy="no-referrer"></iframe>`
-  : `<p class="leise">${b.blurbUrl ? 'Zum Laden brauchst du Internet.' : 'Kein Klappentext gefunden.' + (b.fehlt ? '' : ' Unter „Bearbeiten“ kannst du ihn eintragen oder abfotografieren.')}</p>`;
+  : `<p class="leise">${b.blurbUrl ? 'Zum Laden brauchst du Internet.' : 'Kein Klappentext gefunden.' + (b.fehlt || gast ? '' : ' Unter „Bearbeiten“ kannst du ihn eintragen oder abfotografieren.')}</p>`;
 const eigen = b => (b.cover || '').startsWith('data:');
 const shops = b => `<details class="shops"><summary aria-label="Im Shop suchen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4H5l2.600 11h10.200L20.500 7.500H6"/><circle cx="9" cy="19.500" r="1.300"/><circle cx="16.500" cy="19.500" r="1.300"/></svg></summary><div>${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div></details>`;
 function detail(b) {
   jetzt = b;
-  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}<button class="knopf bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button></div>${shops(b)}</div>
+  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}${gast ? `<p class="leise">Steht bei ${e(gast.name)}</p>` : `<button class="knopf bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button>`}</div>${shops(b)}</div>
   ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   <h3>Klappentext</h3>${klappentext(b)}
-  ${b.fehlt ? '' : `<div class="tun"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
+  ${b.fehlt || gast ? '' : `<div class="tun"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
 }
 
 function hinzu(text = '', meldung = '') {
@@ -354,10 +367,15 @@ async function senden() {
     }
   } catch { setTimeout(senden, 30000); } finally { sendet = false; }
 }
+function strom(c, nimm) {
+  const q = new EventSource(adresse(c));
+  q.addEventListener('put', ev => { const m = JSON.parse(ev.data); nimm([[m.path, m.data]]); });
+  q.addEventListener('patch', ev => { const m = JSON.parse(ev.data); nimm(Object.entries(m.data || {}).map(([k, v]) => [m.path + '/' + k, v])); });
+  return q;
+}
 function hoeren() {
   quelle?.close(); fern = null;
-  const q = quelle = new EventSource(adresse(conf));
-  const nimm = teile => {
+  const q = quelle = strom(conf, teile => {
     if (q !== quelle) return;
     fern ??= {};
     for (const [pfad, daten] of teile) {
@@ -369,9 +387,50 @@ function hoeren() {
     const neu = L.ausFlach(f), flach = L.flach(neu), namen = Object.keys(flach);
     if (namen.length !== Object.keys(gemerkt).length || namen.some(k => flach[k] !== gemerkt[k])) { st = { ...neu, stand: st.stand }; gemerkt = flach; merken(); zeichnen(); }
     senden();
-  };
-  q.addEventListener('put', ev => { const m = JSON.parse(ev.data); nimm([[m.path, m.data]]); });
-  q.addEventListener('patch', ev => { const m = JSON.parse(ev.data); nimm(Object.entries(m.data || {}).map(([k, v]) => [m.path + '/' + k, v])); });
+  });
+}
+// ---- Regale von anderen ansehen ----
+// Die letzte Fassung liegt im Cache-Speicher, nicht im localStorage: So verdrängt sie nie das eigene Regal
+const kopie = c => 'gast/' + encodeURIComponent(c);
+async function regalZeigen(f) {
+  gastQuelle?.close(); gastQuelle = null;
+  const g = gast = f ? { ...f, st: null } : null;
+  scrollTo(0, 0); zeichnen();
+  if (!g) return;
+  let da = null;
+  const zeigen = () => { g.st = L.ausFlach(da); if (g === gast) zeichnen(); };
+  const klappt = grund => { if (g === gast && !g.st) { g.fehler = grund; zeichnen(); } };
+  gastQuelle = strom(g.conf, async teile => {
+    if (g !== gast) return;
+    if (teile[0][0] === '/' && teile[0][1] === null) return klappt('Dieses Regal gibt es nicht mehr.');
+    if (teile[0][0] === '/') da = {};
+    for (const [pfad, daten] of teile) L.einspielen(da, pfad, daten);
+    zeigen();
+    try { await (await caches.open('gaeste')).put(kopie(g.conf), new Response(JSON.stringify(da))); } catch {}
+  });
+  gastQuelle.onerror = () => { if (!da) klappt('Das Regal ist gerade nicht erreichbar. Prüfe dein Internet.'); };
+  try {
+    const alt = await (await (await caches.open('gaeste')).match(kopie(g.conf)))?.json();
+    if (alt && !da) { da = alt; zeigen(); }
+  } catch {}
+}
+const fremdeMerken = () => localStorage.setItem(KEY + '-fremde', JSON.stringify(fremde));
+function aufnehmen(name, c) {
+  if (c === conf) { adresszeile(); return melden('Das ist dein eigenes Regal.'); }
+  const f = { name: name.trim().slice(0, 30) || 'Anderes Regal', conf: c }, i = fremde.findIndex(x => x.conf === c);
+  if (i < 0) fremde.push(f); else fremde[i] = f;
+  fremdeMerken(); adresszeile(); regalZeigen(f);
+  blatt(`Regal von ${f.name}`, `<p>Oben kannst du jetzt jederzeit zwischen „Mein Regal“ und „${e(f.name)}“ wechseln. Die Bücher bleiben getrennt.</p><p>Soll ${e(f.name)} auch deine Bücher sehen? Dann schicke deinen Link zurück.</p>
+  <button class="knopf voll" data-tu="teilen">Mein Regal zeigen</button><button class="knopf" data-tu="zu">Später</button>`);
+}
+// Nimmt beide Arten von Links: "ansehen~Name~Regal" und "Regal" (gemeinsam führen)
+async function linkOeffnen(text) {
+  const t = text.trim().split('#').pop(), m = t.match(/^ansehen~([^~]*)~(.+)$/);
+  if (m && CONF.test(m[2])) { let n = ''; try { n = decodeURIComponent(m[1]); } catch {} aufnehmen(n, m[2]); return true; }
+  if (!CONF.test(t)) return false;
+  if ($('d').open) $('d').close();
+  await beitreten(t);
+  return true;
 }
 // Der Schlüssel bleibt in der Adresse: iOS übernimmt ihn so in das Symbol auf dem Home-Bildschirm
 const adresszeile = () => history.replaceState(null, '', location.pathname + (conf && '#' + conf));
@@ -419,14 +478,19 @@ async function verschicken(title, anhang) {
   const url = location.origin + location.pathname + anhang;
   try { if (navigator.share) await navigator.share({ title, url }); else { await navigator.clipboard.writeText(url); sag('Link kopiert.'); } }
   catch (err) { if (err.name !== 'AbortError') sag(url); }
+  $('meldung')?.scrollIntoView({ block: 'nearest' });
 }
 function teilen(meldung = '') {
   // Einkaufsliste liegt auf derselben Adresse: ihre Datenbank vorschlagen, wenn dieser Browser sie kennt
-  const bekannt = (localStorage.getItem('ek-conf') || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
-  blatt('Teilen', (conf ? `<h3>Gemeinsames Regal</h3><p>Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
-  <button class="knopf voll" data-tu="link">Link zum Regal teilen</button><p id="meldung" role="status">${e(meldung || (ungesendet.size ? 'Einige Änderungen sind noch nicht übertragen. Das passiert, sobald du Internet hast.' : ''))}</p>
+  // Sonst die Datenbank eines Regals, das man ansieht: Beide können dieselbe benutzen
+  const bekannt = (localStorage.getItem('ek-conf') || fremde[0]?.conf || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
+  blatt('Teilen', (conf ? `<h3>Mein Regal zeigen</h3><p>Zum Beispiel für Nachbarn: Sie können zwischen deinem und ihrem Regal wechseln. Die Bücher bleiben getrennt, ändern können sie in der App nichts.</p>
+  <form data-form="zeigen"><label>Dein Name, wie er dort erscheint<input name="name" value="${e(localStorage.getItem(KEY + '-name') || '')}" required maxlength="30" autocomplete="given-name"></label><button class="knopf voll">Link zum Ansehen teilen</button></form>
+  <p id="meldung" role="status">${e(meldung || (ungesendet.size ? 'Einige Änderungen sind noch nicht übertragen. Das passiert, sobald du Internet hast.' : ''))}</p>
+  <h3>Regal gemeinsam führen</h3><p>Zum Beispiel in der Familie: Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
+  <button class="knopf" data-tu="link">Link zum gemeinsamen Regal teilen</button>
   <button class="knopf weg" data-tu="loesen">Verbindung auf diesem Gerät lösen</button>`
-  : `<h3>Gemeinsames Regal</h3><p>Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank. Du kannst die Datenbank der Einkaufsliste mitbenutzen, die beiden stören sich nicht.</p>
+  : `<h3>Mein Regal teilen</h3><p>Verbinde es einmal, dann kannst du es anderen zeigen oder gemeinsam führen. Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank. Du kannst die Datenbank der Einkaufsliste mitbenutzen, die beiden stören sich nicht.</p>
   <form data-form="teilen"><label>Adresse der Datenbank oder Link zur gemeinsamen Einkaufsliste<input name="adresse" value="${e(bekannt ? 'https://' + bekannt : '')}" required inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://….firebasedatabase.app"></label>
   <p id="meldung" role="status"></p><button class="knopf voll">Verbinden</button></form>
   <details><summary>Ich habe noch keine Datenbank</summary><ol>
@@ -434,6 +498,8 @@ function teilen(meldung = '') {
   <li>Im Menü „Realtime Database“ wählen (nicht „Firestore“), dann „Datenbank erstellen“. Standort Belgien, „Gesperrter Modus“.</li>
   <li>Oben auf „Regeln“ tippen, alles löschen, diesen Code einfügen und veröffentlichen:<pre>${REGELN}</pre><button type="button" class="knopf" data-tu="regeln">Code kopieren</button></li>
   <li>Oben auf „Daten“ tippen, die Adresse kopieren und hier eintragen.</li></ol></details>`) + `
+  <h3>Regale von anderen</h3>${fremde.map((f, i) => `<div class="zeile fremd"><span>${e(f.name)}</span><button class="knopf weg" data-fremdweg="${i}">Entfernen</button></div>`).join('')}
+  <form data-form="fremd"><label>Link von jemandem einfügen<input name="link" required autocapitalize="off" autocomplete="off" spellcheck="false"></label><button class="knopf">Hinzufügen</button></form>
   <h3>Nur die App</h3><p>Die andere Person bekommt die App mit eigenem, leerem Regal. Deine Bücher sieht sie nicht.</p><button class="knopf" data-tu="app">Link zur App teilen</button>`);
 }
 
@@ -636,6 +702,14 @@ document.addEventListener('click', ev => {
   else if (d.band) document.querySelector('[name=vol]').value = d.band;
   else if (d.deko) dekoWaehlen(d.deko);
   else if (d.stelle) { if (d.stelle === 'auto') delete st.deko[dekoPlatz]; else st.deko[dekoPlatz] = d.stelle; speichern(); $('d').close(); }
+  else if (d.regal) regalZeigen(fremde[d.regal - 1]);
+  else if (d.fremdweg) {
+    const f = fremde[d.fremdweg];
+    if (!confirm(`Das Regal von ${f.name} auf diesem Gerät nicht mehr anzeigen?`)) return;
+    fremde = fremde.filter(x => x !== f); fremdeMerken(); self.caches?.open('gaeste').then(c => c.delete(kopie(f.conf))).catch(() => {});
+    if (gast?.conf === f.conf) regalZeigen(); else zeichnen();
+    teilen();
+  }
   else if (d.genre) genreSichern([jetzt.id], d.genre);
   else if (d.name) umbenennen(d.name);
   else if (d.ein) inReihe(st.books.find(b => b.id === d.ein), jetzt.series, jetzt.vol);
@@ -674,6 +748,20 @@ document.addEventListener('submit', ev => {
     if (!ids.length) return sag('Wähle mindestens ein Buch aus.');
     return genreSichern(ids, f.get('name'));
   }
+  if (ev.target.dataset.form === 'zeigen') {
+    const name = new FormData(ev.target).get('name').trim();
+    if (!name) return sag('Gib deinen Namen ein.');
+    localStorage.setItem(KEY + '-name', name);
+    return verschicken(`Bücher von ${name}`, `#ansehen~${encodeURIComponent(name).replace(/~/g, '')}~${conf}`);
+  }
+  if (ev.target.dataset.form === 'fremd') {
+    const feld = ev.target.elements.link;
+    return linkOeffnen(feld.value).then(ok => {
+      if (ok) return;
+      feld.setCustomValidity('Das ist kein Link zu einem Regal. Kopiere den ganzen Link aus der Nachricht.'); feld.reportValidity();
+      feld.oninput = () => feld.setCustomValidity('');
+    });
+  }
   if (ev.target.dataset.form === 'teilen') return verbinden(new FormData(ev.target).get('adresse'));
   if (ev.target.dataset.form === 'suche') { document.activeElement?.blur(); return suchen($('frage').value); }
   const f = Object.fromEntries(new FormData(ev.target)), isbn = L.isbn(f.isbn);
@@ -697,9 +785,9 @@ if (!st.stand) {
   speichern();
   (async () => { for (const k of neu) { const b = st.books.find(x => L.norm(x.series) === k); if (b) await reiheLaden(b.series, b.author); } })();
 }
-beitreten(location.hash.slice(1)).then(() => { if (conf && !quelle) { if (!location.hash) adresszeile(); hoeren(); } });
+linkOeffnen(location.hash).then(() => { if (conf && !quelle) { if (!location.hash) adresszeile(); hoeren(); } });
 addEventListener('hashchange', () => location.reload());   // Link geöffnet, während die App schon läuft
 addEventListener('resize', deko);
 addEventListener('online', senden);
-document.addEventListener('visibilitychange', () => { if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } });
+document.addEventListener('visibilitychange', () => { if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } if (gastQuelle?.readyState === 2 && !document.hidden) regalZeigen(gast); });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

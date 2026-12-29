@@ -13,6 +13,10 @@
 
 Die Bücher bleiben im Browser des Geräts, solange das Regal nicht geteilt ist, Sicherung als Datei über das Menü. Fotos werden auf dem Gerät ausgewertet (Texterkennung in `lib/ocr`). Buchdaten und Klappentexte kommen von der Deutschen Nationalbibliothek, Cover von Google Books und Open Library.
 
+## Regale von anderen ansehen
+
+Menü → **Teilen** → **Link zum Ansehen teilen**. Beim Empfänger erscheint das Regal oben als eigene Auswahl neben „Mein Regal“, ohne Bearbeiten. Das ist eine Sperre der App, keine der Datenbank: Der Link enthält denselben Schlüssel wie der zum gemeinsamen Regal.
+
 ## Gemeinsam nutzen
 
 Menü → **Teilen** → Adresse einer Firebase Realtime Database eintragen → Link schicken. Die Datenbank der Einkaufsliste passt ohne Änderung (gleiche Regeln), die Anleitung für eine neue steht in der App. Wer den Link hat, kann das Regal lesen und ändern. Den Link nicht in dieses Repository schreiben.
