@@ -111,4 +111,5 @@ A.deepEqual(L.leute({ a: JSON.stringify({ name: ' Tom ', conf: gc }), b: JSON.st
 const gl = (a, b) => L.gleich({ title: 'A', author: 'X', isbn: '', series: '', vol: 0, ...a }, { title: 'B', author: 'X', isbn: '', series: '', vol: 0, ...b });
 A.deepEqual([gl({}, {}), gl({ isbn: '1' }, { isbn: '1' }), gl({ title: 'b' }, {}), gl({ series: 'S', vol: 2 }, { series: 's', vol: 2 }), gl({ series: 'S', vol: 2 }, { series: 's', vol: 3 }), gl({ series: 'S' }, { series: 'S' })], [false, true, true, true, false, false]);
 A.deepEqual([{ gelesen: true, wertung: { k: { spice: 3 } } }, { gelesen: true, wertung: { k: {}, note: 5 } }, { gelesen: true, wertung: { k: {}, text: 'x' } }, { wertung: { k: {}, note: 5 } }, { gelesen: true }].map(L.bewertet), [true, true, false, false, false]);
+A.deepEqual(L.links('Hallo! https://x.de/B/#ansehen~Lena%20M~' + gc + ' Liebe Grüße\nhttps://x.de/B/#gruppe%7ELese%7E' + gc + '\n#' + gc + ' evil.com~' + 'a'.repeat(24)), [{ art: 'ansehen', name: 'Lena M', conf: gc }, { art: 'gruppe', name: 'Lese', conf: gc }, { art: '', name: '', conf: gc }]); A.deepEqual(L.links('nichts'), []);
 console.log('Logik in Ordnung');

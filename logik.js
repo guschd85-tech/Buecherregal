@@ -291,6 +291,8 @@ const L = {
 
   // conf = "Datenbank~geheimer Schlüssel"
   CONF: /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)~[A-Za-z0-9_-]{20,64}$/,
+  // Alle Teilen-Links in einem Text, auch mitten in einer Nachricht: {art: 'ansehen' | 'gruppe' | '', name, conf}
+  links: text => [...text.replace(/%7E/gi, '~').matchAll(/(?:(ansehen|gruppe)~([^~#\n]*)~)?([a-z0-9.-]+~[A-Za-z0-9_-]+)/g)].filter(m => L.CONF.test(m[3])).map(([, art = '', name = '', conf]) => { try { name = decodeURIComponent(name); } catch {} return { art, name: name.trim().slice(0, 30), conf }; }),
   // Mitglieder einer Gruppe aus der Datenbank: {<Schlüssel des Regals>: JSON {name, conf}}. Unlesbares wird übergangen.
   leute: g => Object.values(g && typeof g === 'object' ? g : {}).flatMap(v => { try { const { name, conf } = JSON.parse(v); return typeof name === 'string' && name.trim() && L.CONF.test(conf) ? [{ name: name.trim().slice(0, 30), conf }] : []; } catch { return []; } }).sort((a, b) => a.name.localeCompare(b.name, 'de')),
 

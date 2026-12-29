@@ -608,12 +608,14 @@ async function regalZeigen(f) {
   } catch {}
 }
 const fremdeMerken = () => localStorage.setItem(KEY + '-fremde', JSON.stringify(fremde));
-function aufnehmen(name, c) {
-  if (c === conf) { adresszeile(); return melden('Das ist dein eigenes Regal.'); }
-  const f = { name: name.trim().slice(0, 30) || 'Anderes Regal', conf: c }, i = fremde.findIndex(x => x.conf === c);
-  if (i < 0) fremde.push(f); else fremde[i] = f;
-  fremdeMerken(); adresszeile(); regalZeigen(f);
-  blatt(`Regal von ${f.name}`, `<p>Oben kannst du jetzt jederzeit zwischen „Mein Regal“ und „${e(f.name)}“ wechseln. Die Bücher bleiben getrennt.</p><p>Soll ${e(f.name)} auch deine Bücher sehen? Dann schicke deinen Link zurück.</p>
+function aufnehmen(liste) {
+  liste = liste.filter(f => f.conf !== conf).map(f => ({ name: f.name || 'Anderes Regal', conf: f.conf }));
+  adresszeile();
+  if (!liste.length) return melden('Das ist dein eigenes Regal.');
+  for (const f of liste) { const i = fremde.findIndex(x => x.conf === f.conf); if (i < 0) fremde.push(f); else fremde[i] = f; }
+  fremdeMerken(); regalZeigen(liste[0]);
+  const namen = liste.map(f => e(f.name)).join(', '), eins = liste.length === 1;
+  blatt(eins ? `Regal von ${liste[0].name}` : 'Regale von anderen', `<p>Oben kannst du jetzt jederzeit zwischen „Mein Regal“ und „${namen}“ wechseln. Die Bücher bleiben getrennt.</p>${insSymbol(liste.map(linkAnsehen))}<p>${eins ? `Soll ${namen} auch deine Bücher sehen? Dann schicke deinen Link zurück.` : 'Sollen die anderen auch deine Bücher sehen? Dann schicke ihnen deinen Link.'}</p>
   <button class="knopf voll" data-tu="teilen">Mein Regal zeigen</button><button class="knopf" data-tu="zu">Später</button>`);
 }
 // ---- Gruppe: liegt wie ein Regal unter einem geheimen Schlüssel, enthält aber nur Namen und Regal der Mitglieder ----
@@ -641,12 +643,17 @@ async function gruppeBeitreten(g, name) {
     gruppeZeigen(g, 'Du bist dabei.');
   } catch { sag('Das hat nicht geklappt. Prüfe dein Internet und versuche es noch einmal.'); }
 }
-function gruppeFragen(name, c) {
+async function gruppeFragen(name, c) {
   adresszeile();
-  const g = gruppen.find(x => x.conf === c);
+  let g = gruppen.find(x => x.conf === c);
+  if (!g && conf) {   // dasselbe Regal ist auf einem anderen Gerät schon Mitglied: nichts fragen
+    const neu = { name, conf: c, leute: [] };
+    try { await gruppeLaden(neu); } catch {}
+    if (neu.leute.some(f => f.conf === conf)) { gruppen.push(g = neu); gruppenMerken(); zeichnen(); }
+  }
   if (g) { gruppenLaden(); return gruppeZeigen(g); }
   blatt(`Gruppe „${name}“`, `<p>Alle in der Gruppe sehen gegenseitig ihre Bücher, Bewertungen, Notizen und was sie gerade lesen. Jeder ändert nur das eigene Regal.</p>
-  ${navigator.standalone === false ? '<p><b>iPhone:</b> Nutzt du die App über das Symbol auf dem Home-Bildschirm? Dann tritt nicht hier bei. Kopiere den Link, öffne die App über das Symbol und füge ihn unter ⋮, „Teilen“ ein.</p>' : ''}
+  ${insSymbol([linkGruppe({ name, conf: c })])}
   ${conf ? '' : '<p>Dein Regal wird dafür in der Datenbank gespeichert, die diese Gruppe nutzt.</p>'}
   <form data-form="beitreten" data-gruppe="${e(name)}" data-conf="${e(c)}"><label>Dein Name, wie ihn die anderen sehen<input name="name" value="${e(localStorage.getItem(KEY + '-name') || '')}" required maxlength="30" autocomplete="given-name"></label><p id="meldung" role="status"></p><button class="knopf voll">Beitreten</button></form>`);
 }
@@ -668,13 +675,21 @@ async function mitgliedWeg(g, c) {
 }
 // Nimmt alle Arten von Links: "gruppe~Name~Gruppe", "ansehen~Name~Regal" und "Regal" (gemeinsam führen)
 async function linkOeffnen(text) {
-  const t = text.trim().split('#').pop(), m = t.match(/^(ansehen|gruppe)~([^~]*)~(.+)$/);
-  if (m && CONF.test(m[3])) { let n = ''; try { n = decodeURIComponent(m[2]); } catch {} if (m[1] === 'gruppe') gruppeFragen(n.trim().slice(0, 30) || 'Lesegruppe', m[3]); else aufnehmen(n, m[3]); return true; }
-  if (!CONF.test(t)) return false;
+  const l = L.links(text), zeigen = l.filter(x => x.art === 'ansehen'), gr = l.filter(x => x.art === 'gruppe');
+  if (!l.length) return false;
+  if (zeigen.length) aufnehmen(zeigen);
+  for (const g of gr) await gruppeFragen(g.name || 'Lesegruppe', g.conf);   // sind mehrere Gruppen neu, wird nur nach der letzten gefragt
+  if (zeigen.length || gr.length) return true;
   if ($('d').open) $('d').close();
-  await beitreten(t);
+  await beitreten(l[0].conf);
   return true;
 }
+// iPhone: Safari und das Symbol auf dem Home-Bildschirm speichern getrennt, und Links öffnen sich immer in Safari.
+// Der Weg ins Symbol geht nur über die Zwischenablage.
+const ganz = anhang => location.origin + location.pathname + anhang;
+const teil = n => encodeURIComponent(n.replace(/~/g, ''));
+const linkAnsehen = f => ganz(`#ansehen~${teil(f.name)}~${f.conf}`), linkGruppe = g => ganz(`#gruppe~${teil(g.name)}~${g.conf}`);
+const insSymbol = links => navigator.standalone !== false || !links.length ? '' : `<div class="symbol"><h3>Nutzt du das Symbol auf dem Home-Bildschirm?</h3><p>Safari und das Symbol speichern getrennt. So kommt es auch dort an:</p><ol><li>Hier auf „${links.length > 1 ? 'Links kopieren' : 'Link kopieren'}“ tippen.</li><li>Die App über das Symbol öffnen.</li><li>Auf ⋮ und „Link einfügen“ tippen.</li></ol><button type="button" class="knopf voll" data-kopie="${e(links.join('\n'))}">${links.length > 1 ? 'Links kopieren' : 'Link kopieren'}</button></div>`;
 // Der Schlüssel bleibt in der Adresse: iOS übernimmt ihn so in das Symbol auf dem Home-Bildschirm
 const adresszeile = () => history.replaceState(null, '', location.pathname + (conf && '#' + conf));
 function koppeln(c) {
@@ -721,7 +736,7 @@ const REGELN = `{
   }
 }`;
 async function verschicken(title, anhang) {
-  const url = location.origin + location.pathname + anhang;
+  const url = ganz(anhang);
   try { if (navigator.share) await navigator.share({ title, url }); else { await navigator.clipboard.writeText(url); sag('Link kopiert.'); } }
   catch (err) { if (err.name !== 'AbortError') sag(url); }
   $('meldung')?.scrollIntoView({ block: 'nearest' });
@@ -746,6 +761,7 @@ function teilen(meldung = '') {
   <li>Im Menü „Realtime Database“ wählen (nicht „Firestore“), dann „Datenbank erstellen“. Standort Belgien, „Gesperrter Modus“.</li>
   <li>Oben auf „Regeln“ tippen, alles löschen, diesen Code einfügen und veröffentlichen:<pre>${REGELN}</pre><button type="button" class="knopf" data-tu="regeln">Code kopieren</button></li>
   <li>Oben auf „Daten“ tippen, die Adresse kopieren und hier eintragen.</li></ol></details>`) + `
+  ${insSymbol([...fremde.map(linkAnsehen), ...gruppen.map(linkGruppe)])}
   <h3>Regale von anderen</h3>${fremde.map((f, i) => `<div class="zeile fremd"><span>${e(f.name)}</span><button class="knopf weg" data-fremdweg="${i}">Entfernen</button></div>`).join('')}
   <form data-form="fremd"><label>Link von jemandem einfügen<input name="link" required autocapitalize="off" autocomplete="off" spellcheck="false"></label><button class="knopf">Hinzufügen</button></form>
   <h3>Nur die App</h3><p>Die andere Person bekommt die App mit eigenem, leerem Regal. Deine Bücher sieht sie nicht.</p><button class="knopf" data-tu="app">Link zur App teilen</button>`);
@@ -952,8 +968,15 @@ const TU = {
   teilen: () => teilen(),
   link: () => verschicken('Unser Bücherregal', '#' + conf),
   app: () => verschicken('Bücherregal', ''),
+  async einfuegen() {
+    let ok = false;
+    try { ok = await linkOeffnen(await navigator.clipboard.readText()); } catch {}
+    if (ok) return;
+    teilen(); melden('Kein Link in der Zwischenablage gefunden. Füge ihn hier ein.');
+    document.querySelector('[name=link]').focus();
+  },
   async regeln() { try { await navigator.clipboard.writeText(REGELN); melden('Code kopiert.'); } catch { getSelection().selectAllChildren(document.querySelector('#blatt pre')); } },
-  gruppenLink: () => verschicken(gruppeJetzt.name, `#gruppe~${encodeURIComponent(gruppeJetzt.name).replace(/~/g, '')}~${gruppeJetzt.conf}`),
+  gruppenLink: () => verschicken(gruppeJetzt.name, linkGruppe(gruppeJetzt).slice(ganz('').length)),
   async gruppeVerlassen() {
     const g = gruppeJetzt;
     if (confirm(`„${g.name}“ verlassen? Die anderen sehen dein Regal dann nicht mehr in ihrer Auswahl.`) && await mitgliedWeg(g, conf)) { $('d').close(); melden('Du hast die Gruppe verlassen.'); }
@@ -981,6 +1004,7 @@ document.addEventListener('click', ev => {
   else if (d.an) leihen(jetzt.id, d.an);
   else if (d.leih) detail(sicht().books.find(b => b.id === d.leih));
   else if (d.regal) regalZeigen(alle()[d.regal - 1]);
+  else if (d.kopie) navigator.clipboard.writeText(d.kopie).then(() => melden('Kopiert. Jetzt die App über das Symbol öffnen.'), () => prompt('Kopiere diesen Text:', d.kopie));
   else if (d.gruppe) { const g = gruppen[d.gruppe]; gruppeZeigen(g); gruppeLaden(g).then(() => gruppeJetzt === g && document.querySelector('[data-tu=gruppenLink]') && gruppeZeigen(g)).catch(() => {}); }
   else if (d.cover !== undefined) coverNehmen(b);
   else if (d.mitglied) {
@@ -1091,11 +1115,11 @@ const UEBER = [
   ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
   ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Menü ⋮, dann „Nach neuen Bänden suchen“.</li></ul>`],
   ['Deko', `<p>Auf freien Plätzen stehen Pflanzen, Lampen und mehr. Zu manchen Reihen gibt es passende Stücke, zum Beispiel einen goldenen Babydrachen. Tippe die Deko an, um sie auszutauschen.</p>`],
-  ['Teilen und sichern', `<p>Unter Menü ⋮, dann „Teilen“ kannst du anderen dein Regal zeigen, ein Regal gemeinsam führen oder nur die App weitergeben.</p><p><b>Gruppe:</b> Lege unter „Teilen“ eine Gruppe an und schicke allen denselben Link. Wer beitritt, sieht alle Regale der Gruppe und wird von allen gesehen. Oben wechselst du zwischen den Personen. Auf dem iPhone fügst du den Link in der App unter „Teilen“ ein.</p><p>Wer dein Regal sieht, sieht auch deine Bewertungen und Notizen und was du gerade liest.</p>
+  ['Teilen und sichern', `<p>Unter Menü ⋮, dann „Teilen“ kannst du anderen dein Regal zeigen, ein Regal gemeinsam führen oder nur die App weitergeben.</p><p><b>Gruppe:</b> Lege unter „Teilen“ eine Gruppe an und schicke allen denselben Link. Wer beitritt, sieht alle Regale der Gruppe und wird von allen gesehen. Oben wechselst du zwischen den Personen. </p><p><b>iPhone mit Symbol auf dem Home-Bildschirm:</b> Links aus Nachrichten öffnen sich in Safari. Tippe dort auf „Link kopieren“, öffne die App über das Symbol und tippe auf ⋮ und „Link einfügen“.</p><p>Wer dein Regal sieht, sieht auch deine Bewertungen und Notizen und was du gerade liest.</p>
   <p>„Sicherung speichern“ legt dein Regal als Datei ab. „Sicherung laden“ holt es zurück und ersetzt dabei das aktuelle Regal.</p>`],
 ];
 $('menue').onclick = () => blatt('Einstellungen', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
-  <button class="knopf voll" data-tu="teilen">Teilen</button>  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button><button class="knopf" data-tu="ueber">Über die App</button>
+  <button class="knopf voll" data-tu="teilen">Teilen</button> <button class="knopf" data-tu="einfuegen">Link einfügen</button> <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button><button class="knopf" data-tu="ueber">Über die App</button>
   <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`);
 $('suche').oninput = zeichnen;
 $('filtern').onclick = filterBlatt;
