@@ -3,14 +3,12 @@ const KEY = 'buecherregal';
 // Eine alte Kopie von index.html kennt neuere Teile nicht: ergänzen, statt beim Start abzubrechen. Seit bauen.py kommen beide zusammen.
 for (const id of ['wessen', 'genreNeu', 'filtern']) if (!$(id)) { const x = document.createElement('div'); x.id = id; x.hidden = true; $('regale').after(x); }
 let st = { books: [], series: {}, deko: {} };
-try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 let art = localStorage.getItem(KEY + '-art') || 'genre', zeige = [], offen = new Set(), stopp = null, lauf = 0;
 
 // Gemeinsames Regal: conf = "Datenbank~geheimer Schlüssel", gemerkt = zuletzt gemerkte Einträge, ungesendet = eigene Änderungen, die noch nicht in der Datenbank sind
 const CONF = L.CONF;
-let conf = localStorage.getItem(KEY + '-teilen') || '', gemerkt = L.flach(st), ungesendet = new Set(), fern = null, quelle = null, sendet = false;
+let conf = localStorage.getItem(KEY + '-teilen') || '', gemerkt = {}, ungesendet = new Set(), fern = null, quelle = null, sendet = false;
 if (!CONF.test(conf)) conf = '';
-try { ungesendet = new Set(JSON.parse(localStorage.getItem(KEY + '-ungesendet'))); } catch {}
 
 // Regale von anderen, nur zum Ansehen: fremde = [{name, conf}], gast = das gerade gezeigte samt Inhalt (st, null solange es lädt). null = eigenes Regal
 let fremde = [], gast = null, gastQuelle = null;
@@ -32,8 +30,49 @@ const alle = () => {
 };
 const sicht = () => gast ? gast.st || { books: [], series: {}, deko: {} } : st;
 
+// ---- Lager: Regal und ungesendete Änderungen liegen in IndexedDB. localStorage fasst nur rund 5 MB, das reicht nicht für viele eigene Cover. ----
+// Auf dem iPhone kann die Verbindung hängen oder im Hintergrund abreißen: Frist setzen und einmal neu öffnen.
+let db = null, imLager = false, reihum = Promise.resolve();
+const frist = p => Promise.race([p, new Promise((_, nein) => setTimeout(() => nein(Error('Der Speicher antwortet nicht.')), 5000))]);
+const lagerOeffnen = () => new Promise((ok, nein) => {
+  const r = indexedDB.open(KEY, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('regal');
+  r.onsuccess = () => { db = r.result; db.onclose = () => { db = null; }; ok(); };
+  r.onerror = () => nein(r.error);
+});
+const lager = async (art, tun) => {
+  const lauf = async () => {
+    if (!db) await lagerOeffnen();
+    return new Promise((ok, nein) => {
+      const t = db.transaction('regal', art), r = tun(t.objectStore('regal'));
+      t.oncomplete = () => ok(r.result); t.onabort = t.onerror = () => nein(t.error || r.error);
+    });
+  };
+  try { return await frist(lauf()); } catch { db = null; return frist(lauf()); }
+};
+const regalAblegen = () => lager('readwrite', l => l.put({ st: JSON.stringify(st), ungesendet: [...ungesendet] }, 'st'));
 function merken() {
-  try { localStorage.setItem(KEY + '-ungesendet', JSON.stringify([...ungesendet])); localStorage.setItem(KEY, JSON.stringify(st)); } catch { melden('Speicher voll: Änderung nicht gesichert.'); }
+  const fehler = () => melden('Änderung nicht gesichert. Lege unter ⋮, „Mehr“ eine Sicherung an.');
+  if (imLager) { reihum = reihum.then(regalAblegen).catch(fehler); return; }
+  try { localStorage.setItem(KEY + '-ungesendet', JSON.stringify([...ungesendet])); localStorage.setItem(KEY, JSON.stringify(st)); } catch { fehler(); }
+}
+async function lagerLesen() {
+  const umgezogen = localStorage.getItem(KEY + '-lager');
+  let da = null;
+  try { da = await lager('readonly', l => l.get('st')); imLager = true; } catch (f) { if (umgezogen) throw f; }   // sonst sähe das Regal leer aus und würde überschrieben
+  if (da && (umgezogen || !localStorage.getItem(KEY))) {   // liegt die alte Kopie noch da, ist der Umzug nicht fertig geworden
+    st = { ...st, ...JSON.parse(da.st) }; ungesendet = new Set(da.ungesendet); }
+  else {
+    try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
+    try { ungesendet = new Set(JSON.parse(localStorage.getItem(KEY + '-ungesendet'))); } catch {}
+    // Umzug: erst ablegen und gegenlesen, dann die alte Kopie entfernen
+    if (imLager) try {
+      await regalAblegen();
+      if ((await lager('readonly', l => l.get('st'))).st !== JSON.stringify(st)) throw Error('Kopie weicht ab');
+    } catch { imLager = false; }
+  }
+  if (imLager) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '-ungesendet'); localStorage.setItem(KEY + '-lager', '1'); }
+  gemerkt = L.flach(st);
 }
 function speichern() {
   const neu = L.flach(st);
@@ -1198,6 +1237,10 @@ const UEBER = [
 ];
 $('suche').oninput = zeichnen;
 $('filtern').onclick = filterBlatt;
+document.body.inert = true;   // bis das Regal da ist
+lagerLesen().then(() => {
+document.body.inert = false;
+navigator.storage?.persist?.().catch(() => {});
 zeichnen();
 // Einmalig: früher falsch getrennte Reihen zusammenführen. Spätere Änderungen von Hand bleiben unangetastet.
 if (!st.stand) {
@@ -1219,3 +1262,4 @@ if (!ich && navigator.standalone !== false && !$('d').open && (!location.hash ||
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) allesLaden(); if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } if (gastQuelle?.readyState === 2 && !document.hidden) regalZeigen(gast); });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+}).catch(f => setTimeout(() => { throw f; }));   // zeigt index.html an

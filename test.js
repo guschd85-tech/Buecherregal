@@ -97,6 +97,7 @@ A.deepEqual(L.pruefen({ books: [{ id: 'a', title: 'A', gelesen: true }, { id: 'b
 const code = ['app.js', 'sw.js', 'logik.js', 'index.html'].map(f => require('fs').readFileSync(f, 'utf8')).join('\n'), alle = r => [...code.matchAll(r)].map(m => m[1]);
 A.deepEqual(alle(/localStorage\.(?:get|set|remove)Item\(([^,)]*)/g).filter(k => !/^KEY( \+ '-[a-z]+')?$/.test(k)), []);
 A(code.includes("const KEY = 'buecherregal';"));
+A.deepEqual(alle(/indexedDB\.\w+\(([^,)]*)/g), ['KEY']);
 A.deepEqual(alle(/(?:caches\??\.open|speicher|kopie)\(('[^']*')/g).filter(n => !["'buecherregal'", "'cover'", "'gaeste'"].includes(n)), []);
 A(!/localStorage\.(clear|key)|localStorage\[|caches\??\.(keys|delete)|['"`]ek[-'"`]/.test(code));
 // Bewertung: Vorschlag ohne Spice und Romantik, eigene Note gewinnt, Ungültiges fällt weg, Filter kombinierbar
