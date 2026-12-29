@@ -55,6 +55,15 @@ const L = {
     st.series[n] = { ...i, ...j, total: ziel ? Math.max(i.total || 0, j.total || 0) : i.total, vols: { ...i.vols, ...j.vols }, alias: alias.filter((x, p) => alias.findIndex(y => L.norm(y) === L.norm(x)) === p) };
   },
 
+  // Stellt Bücher in ein Genre, Reihen immer vollständig. Gibt es das Genre schon in anderer Schreibweise, gilt die vorhandene.
+  genreSetzen(st, ids, name) {
+    name = name.trim();
+    const g = st.books.find(b => b.genre && b.genre.toLowerCase() === name.toLowerCase())?.genre || name;
+    const reihen = new Set(st.books.filter(b => ids.includes(b.id) && b.series).map(b => L.norm(b.series)));
+    for (const b of st.books) if (ids.includes(b.id) || reihen.has(L.norm(b.series))) b.genre = g;
+    return g;
+  },
+
   // Alle Plätze einer Reihe: vorhandene Bücher und dazwischen/danach die fehlenden Bände
   plaetze(name, buecher, info = {}) {
     const da = buecher.filter(b => L.norm(b.series) === L.norm(name)), baende = info.vols || {};

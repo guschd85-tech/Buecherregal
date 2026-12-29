@@ -6,6 +6,7 @@
 - sortiert nach Genre oder Reihe, innerhalb der Reihe nach Band
 - fehlende Bände erscheinen blass, Tipp darauf öffnet Band und Kaufmöglichkeit
 - Suche bei Thalia, Amazon und Hugendubel bei jedem Buch
+- eigene Genres, Bücher und Reihen beliebig zuordnen
 - Klappentext beim Antippen
 - auf Wunsch ein gemeinsames Regal für mehrere Geräte
 

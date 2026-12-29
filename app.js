@@ -73,6 +73,7 @@ function zeichnen() {
     const stift = art === 'reihe' && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';
     return `<section><h2><span>${e(r.name)}${stift}</span><small>${da} da${fehlt ? `, ${fehlt} fehlen` : ''}</small></h2><div class="regal">${html}</div></section>`;
   }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
+  $('genreNeu').hidden = art !== 'genre' || !st.books.length;
   const fehlt = L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
   $('zahl').textContent = st.books.length ? `${st.books.length} ${st.books.length === 1 ? 'Buch' : 'Bücher'}${fehlt ? `, ${fehlt} fehlen in deinen Reihen` : ''}` : '';
   document.querySelectorAll('[data-art]').forEach(b => b.setAttribute('aria-pressed', b.dataset.art === art));
@@ -165,7 +166,7 @@ function detail(b) {
   blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}<button class="knopf bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button></div>${shops(b)}</div>
   ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   <h3>Klappentext</h3>${klappentext(b)}
-  ${b.fehlt ? '' : `<div class="tun"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
+  ${b.fehlt ? '' : `<div class="tun"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
 }
 
 function hinzu(text = '', meldung = '') {
@@ -197,10 +198,30 @@ async function suchen(text) {
   } catch { if (n === lauf) sag('Die Buchdatenbank ist gerade nicht erreichbar. Prüfe dein Internet und versuche es noch einmal.'); }
 }
 
+const genreListe = () => [...new Set([...st.books.map(x => x.genre), 'Biografie', 'Comic & Manga', 'Fantasy', 'Historischer Roman', 'Horror', 'Jugendbuch', 'Kinderbuch', 'Kochen', 'Krimi', 'Liebesroman', 'Ratgeber', 'Reise', 'Roman', 'Sachbuch', 'Science-Fiction', 'Thriller'])].filter(Boolean).sort((x, y) => x.localeCompare(y, 'de'));
+// Ein Buch (samt Reihe) in ein vorhandenes oder neues Genre stellen
+function genreAendern(b) {
+  jetzt = b;
+  blatt('Genre ändern', `<p><b>${e(b.series || b.title)}</b></p>${b.series ? '<p class="leise">Gilt für alle Bände der Reihe.</p>' : ''}
+  <div class="chips">${genreListe().map(g => `<button type="button" data-genre="${e(g)}" aria-pressed="${g === b.genre}">${e(g)}</button>`).join('')}</div>
+  <form data-form="genre"><input type="hidden" name="buch" value="${e(b.id)}"><label>Neues Genre<input name="name" required autocomplete="off"></label><p id="meldung" role="status"></p><button class="knopf voll">Speichern</button></form>`);
+}
+// Neues Genre anlegen und gleich mehrere Bücher hineinstellen. Reihen stehen als ein Eintrag.
+function genreNeu() {
+  const l = [...new Map(st.books.map(b => [b.series ? 'r' + L.norm(b.series) : b.id, b])).values()].sort((x, y) => (x.series || x.title).localeCompare(y.series || y.title, 'de'));
+  blatt('Genre hinzufügen', `<form data-form="genre"><label>Name des Genres<input name="name" required autocomplete="off"></label><p class="leise">Welche Bücher gehören dazu?</p>
+  <div class="liste">${l.map(b => `<label><input type="checkbox" name="buch" value="${e(b.id)}"><span>${e(b.series || b.title)}<small>${e([b.series && 'ganze Reihe', b.genre || 'Ohne Genre'].filter(Boolean).join(', '))}</small></span></label>`).join('')}</div>
+  <p id="meldung" role="status"></p><button class="knopf voll">Speichern</button></form>`);
+}
+function genreSichern(ids, name) {
+  const g = L.genreSetzen(st, ids, name);
+  speichern(); $('d').close(); melden(`Steht jetzt unter „${g}“.`);
+}
+
 function formular(b) {
   b = { ...b, series: L.regalname(st, b.series || '') };
   jetzt = b;
-  const schon = !b.id && st.books.find(x => x.isbn && x.isbn === b.isbn), genres = [...new Set([...st.books.map(x => x.genre), 'Biografie', 'Comic & Manga', 'Fantasy', 'Historischer Roman', 'Horror', 'Jugendbuch', 'Kinderbuch', 'Kochen', 'Krimi', 'Liebesroman', 'Ratgeber', 'Reise', 'Roman', 'Sachbuch', 'Science-Fiction', 'Thriller'])].filter(Boolean).sort((x, y) => x.localeCompare(y, 'de'));
+  const schon = !b.id && st.books.find(x => x.isbn && x.isbn === b.isbn), genres = genreListe();
   const reihe = st.books.find(x => b.series && L.norm(x.series) === L.norm(b.series)), i = st.series[L.norm(b.series)] || {};
   const feld = (n, t, w, mehr = '') => `<label>${t}<input name="${n}" value="${e(w || '')}" ${mehr}></label>`;
   blatt(b.id ? 'Buch bearbeiten' : b.title ? 'Buch gefunden' : 'Neues Buch', `<form data-form="buch">
@@ -486,6 +507,8 @@ const TU = {
   foto: () => fotoWaehlen(fotoErkennen),
   leer: () => formular({ title: '', author: '', genre: '', series: '', vol: 0, isbn: L.isbn($('frage').value), blurb: '' }),
   bearbeiten: () => formular(jetzt),
+  genre: () => genreAendern(jetzt),
+  genreNeu,
   zuordnen: () => zuordnen(jetzt),
   umbenennen: () => umbenennen(jetzt.series),
   einsetzen: () => einsetzen(jetzt),
@@ -562,6 +585,7 @@ document.addEventListener('click', ev => {
   if (d.tu) TU[d.tu]();
   else if (d.b) detail(zeige[d.b]);
   else if (d.band) document.querySelector('[name=vol]').value = d.band;
+  else if (d.genre) genreSichern([jetzt.id], d.genre);
   else if (d.name) umbenennen(d.name);
   else if (d.ein) inReihe(st.books.find(b => b.id === d.ein), jetzt.series, jetzt.vol);
   else if (d.mehr) {
@@ -592,6 +616,12 @@ document.addEventListener('submit', ev => {
     if (!s) return sag('Gib der Reihe einen Namen.');
     if (!vol) return sag('Gib die Bandnummer ein.');
     return inReihe(jetzt, s, vol);
+  }
+  if (ev.target.dataset.form === 'genre') {
+    const f = new FormData(ev.target), ids = f.getAll('buch');
+    if (!f.get('name').trim()) return sag('Gib dem Genre einen Namen.');
+    if (!ids.length) return sag('Wähle mindestens ein Buch aus.');
+    return genreSichern(ids, f.get('name'));
   }
   if (ev.target.dataset.form === 'teilen') return verbinden(new FormData(ev.target).get('adresse'));
   if (ev.target.dataset.form === 'suche') { document.activeElement?.blur(); return suchen($('frage').value); }

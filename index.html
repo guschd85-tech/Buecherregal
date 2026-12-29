@@ -72,6 +72,13 @@ dialog::backdrop{background:#0009}
 .tun .knopf{flex:1 1 40%;width:auto;min-height:36px;margin:0;padding:4px 10px;font-size:14px}
 .knopf.voll{background:var(--tinte);color:var(--papier)}
 .knopf.weg{border-color:var(--akzent);color:var(--akzent)}
+.chips [aria-pressed=true]{background:var(--tinte);color:var(--papier)}
+.chips button{min-height:36px;border-width:1px;padding:4px 11px;font-size:14px;font-weight:500}
+.liste~.voll{position:sticky;bottom:12px}
+.liste label{display:flex;align-items:center;gap:12px;margin:0;padding:8px 0;border-top:1px solid var(--linie);color:var(--tinte)}
+.liste input{flex:none;width:20px;min-height:0;height:20px;margin:0;accent-color:var(--tinte)}
+.liste small{display:block;color:var(--grau)}
+#genreNeu{display:block;margin:18px auto 0;min-height:40px;padding:0 18px;border:1px dashed #b9cac5;border-radius:20px;background:none;font-size:15px}
 /* Nur ohne Cover oder bei selbst gewähltem Bild */
 .kopf .bildwahl{width:auto;min-height:34px;padding:3px 12px;font-size:14px}
 .kopf:has(.deckel img.da) .bildwahl:not(.eigen){display:none}
@@ -118,6 +125,7 @@ pre{margin:8px 0 0;padding:10px;border-radius:8px;background:#fff;font-size:13px
   <div class="wahl" role="group" aria-label="Sortierung"><button data-art="genre">Genre</button><button data-art="reihe">Reihe</button></div></div>
 </header>
 <main id="regale"></main>
+<button id="genreNeu" data-tu="genreNeu" hidden>Genre hinzufügen</button>
 </div>
 <button id="plus">Buch hinzufügen</button>
 <div id="toast" role="status" hidden></div>

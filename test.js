@@ -69,4 +69,8 @@ A.deepEqual(L.pruefen({ books: [], series: { x: { total: '9', vols: { 1: { isbn:
 const eigen = L.pruefen({ books: [], series: { x: { vols: { 1: { cover: 'data:image/jpeg;base64,AA' }, 2: { cover: 'https://x/' } } } } });
 A.deepEqual([eigen.series.x.vols[1].cover, eigen.series.x.vols[2].cover], ['data:image/jpeg;base64,AA', undefined]);
 A.equal(L.plaetze('X', [{ title: 'Z', series: 'X', vol: 2 }], eigen.series.x)[0].cover, 'data:image/jpeg;base64,AA');
+const ge = { books: [b('1', 'A', 'X', 'Krimi', 'R', 1), b('2', 'B', 'X', 'Krimi', 'R', 2), b('3', 'C', 'X', 'Fantasy'), b('4', 'D', 'X', '')] };
+A.equal(L.genreSetzen(ge, ['1', '4'], ' Urlaub '), 'Urlaub');
+A.deepEqual(ge.books.map(b => b.genre), ['Urlaub', 'Urlaub', 'Fantasy', 'Urlaub']);
+A.equal(L.genreSetzen(ge, ['4'], 'fantasy'), 'Fantasy');
 console.log('Logik in Ordnung');
