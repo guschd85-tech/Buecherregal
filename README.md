@@ -9,6 +9,8 @@
 - eigene Genres, Bücher und Reihen beliebig zuordnen
 - Gelesene Bücher bewerten (elf Kriterien, Gesamtnote, Notiz), „Lese ich gerade“ markieren, nach beidem filtern
 - Regal mit einzelnen Personen teilen, zum Ansehen oder zum gemeinsamen Bearbeiten, einzelne Bücher davon ausnehmen
+- private Wunschliste mit Herz, auch für fehlende Bände
+- Lesestatistik nach Monat und Jahr mit Leseziel
 - Deko auf freien Plätzen, bei bekannten Reihen passend dazu, Antippen tauscht sie aus
 - Cover zuschneiden, auch schräg, und groß ansehen
 - Gelesene Bücher abhaken, neue gelten als ungelesen

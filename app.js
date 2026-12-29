@@ -133,9 +133,9 @@ function zeichnen() {
   const andere = alle();
   $('wessen').hidden = !andere.length;
   $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...andere].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
-  $('plus').hidden = !!gast;
+  $('plus').hidden = $('wunsch').hidden = !!gast;
   zeige = [];
-  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : '') + (b.fehlt || gast ? '' : b.gelesen ? L.bewertet(b) ? ', gelesen und bewertet' : ', gelesen' : ', ungelesen') + (b.liest ? gast ? ', wird gerade gelesen' : ', lese ich gerade' : '') + (b.privat ? ', wird nicht geteilt' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b, b.gelesen && !gast)}</button>`; };
+  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? gewuenscht(b) ? ', fehlt, auf der Wunschliste' : ', fehlt' : '') + (b.fehlt || gast ? '' : b.gelesen ? L.bewertet(b) ? ', gelesen und bewertet' : ', gelesen' : ', ungelesen') + (b.liest ? gast ? ', wird gerade gelesen' : ', lese ich gerade' : '') + (b.privat ? ', wird nicht geteilt' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b, b.gelesen && !gast)}${b.fehlt && gewuenscht(b) ? HERZ : ''}</button>`; };
   $('regale').innerHTML = regale.map(r => {
     // Fehlen mehrere Bände einer Reihe, steht am Ende der Reihe ein leeres Buch mit der Anzahl. Tippen klappt sie auf und zu.
     // Jede Reihe beginnt auf einem eigenen Brett, Einzelbände teilen sich eins (.neu)
@@ -150,7 +150,7 @@ function zeichnen() {
     const da = r.plaetze.filter(b => !b.fehlt).length, fehlt = r.plaetze.length - da;
     const stift = !gast && art === 'reihe' && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';
     return `<section data-brett="${e(r.name)}"><h2><span>${e(r.name)}${stift}</span><small>${da} da${fehlt ? `, ${fehlt} fehlen` : ''}</small></h2><div class="regal">${html}</div></section>`;
-  }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : gast ? `<p class="leer">${gast.st ? 'Hier stehen noch keine Bücher.' : gast.fehler || 'Wird geladen …'}</p>` : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p></div>');
+  }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : gast ? `<p class="leer">${gast.st ? 'Hier stehen noch keine Bücher.' : gast.fehler || 'Wird geladen …'}</p>` : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p><button class="knopf" data-tu="neu">Erstes Buch hinzufügen</button></div>');
   $('genreNeu').hidden = gast || art !== 'genre' || !st.books.length;
   const fehlt = gast ? 0 : L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
   const leih = st.books.filter(b => b.an).length, liest = st.books.filter(b => b.liest).length;
@@ -242,6 +242,39 @@ const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
   : `<p class="leise">${b.blurbUrl ? 'Zum Laden brauchst du Internet.' : 'Kein Klappentext gefunden.' + (b.fehlt || gast ? '' : ' Unter „Bearbeiten“ kannst du ihn eintragen oder abfotografieren.')}</p>`;
 const eigen = b => (b.cover || '').startsWith('data:');
 const shops = b => `<details class="shops"><summary aria-label="Im Shop suchen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4H5l2.600 11h10.200L20.500 7.500H6"/><circle cx="9" cy="19.500" r="1.300"/><circle cx="16.500" cy="19.500" r="1.300"/></svg></summary><div>${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div></details>`;
+// ---- Wunschliste: st.wunsch, bleibt wie die Leseziele (st.ziel) auf dem Gerät und in der Sicherung ----
+const HERZ = '<svg class="herz" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.5 2.8 12 2.8 8.7A4.9 4.9 0 0 1 12 6.3a4.9 4.9 0 0 1 9.2 2.4c0 3.3-2.2 6.8-9.2 11.8z"/></svg>';
+const gewuenscht = b => (st.wunsch || []).find(w => L.gleich(w, b));
+const herzKnopf = b => `<button class="rund herzknopf" data-tu="herz" aria-label="Auf der Wunschliste" aria-pressed="${!!gewuenscht(b)}">${HERZ}</button>`;
+function wuenschen({ isbn, title, author, genre, series, vol, blurb, blurbUrl, cover }) {
+  const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  st.wunsch = [...(st.wunsch || []), L.pruefen({ books: [{ id, isbn, title: title || `${series} ${vol}`, author, genre, series, vol, blurb, blurbUrl, cover }] }).books[0]];
+  merken(); zeichnen();
+}
+function wunschListe(meldung = '') {
+  const l = st.wunsch || [];
+  blatt('Wunschliste', `<p id="meldung" role="status">${e(meldung)}</p>${l.map(b => `<button class="treffer" data-wunsch="${e(b.id)}">${deckel({ ...b, vol: 0 })}<span><b>${e(b.title)}</b><span class="leise">${e([b.author, b.series && `${b.series}${b.vol ? ' ' + b.vol : ''}`].filter(Boolean).join(', '))}</span></span></button>`).join('') || '<p>Noch leer. Tippe bei einem fehlenden Band oder bei einem Buch von anderen auf das Herz, oder füge hier eins hinzu.</p>'}
+  <button class="knopf voll" data-tu="wunschNeu">Buch hinzufügen</button><p class="leise">Die Liste siehst nur du.</p>`);
+}
+// ---- Lesestatistik ----
+const heute = () => new Date().toLocaleDateString('sv');
+const datumFeld = b => `<input type="date" data-am="${e(b.id)}" value="${b.am || ''}" max="${heute()}" aria-label="${e(b.title)}: gelesen am">`;
+const buecher = n => n === 1 ? '1 Buch' : `${n} Bücher`;
+let statJahr = 0;
+function statistik(jahr) {
+  if (gast) regalZeigen();
+  statJahr = jahr;
+  const s = L.statistik(st.books, jahr), jetztJahr = +heute().slice(0, 4), ziel = st.ziel?.[jahr], hoch = Math.max(1, ...s.monate.map(m => m.length));
+  const namen = [...Array(12)].map((_, i) => new Date(2000, i, 1).toLocaleDateString('de', { month: 'long' }));
+  blatt('Lesestatistik', `<div class="jahr"><button class="rund" data-jahr="${jahr - 1}" aria-label="Jahr davor"${jahr > s.erstes ? '' : ' disabled'}>‹</button><b>${jahr}</b><button class="rund" data-jahr="${jahr + 1}" aria-label="Jahr danach"${jahr < jetztJahr ? '' : ' disabled'}>›</button></div>
+  <p class="gross-zahl"><b>${s.zahl}</b> ${s.zahl === 1 ? 'Buch' : 'Bücher'} gelesen</p>
+  ${ziel ? `<div class="ziel" role="progressbar" aria-label="Leseziel" aria-valuemin="0" aria-valuemax="${ziel}" aria-valuenow="${Math.min(s.zahl, ziel)}"><i style="width:${Math.min(100, s.zahl / ziel * 100)}%"></i></div><p class="leise">${s.zahl >= ziel ? `Ziel von ${buecher(ziel).replace('Bücher', 'Büchern')} geschafft` : `Ziel ${buecher(ziel)}, noch ${ziel - s.zahl}`}</p>` : ''}
+  ${jahr === jetztJahr ? `<details class="zielwahl"${ziel ? '' : ' open'}><summary>${ziel ? 'Ziel ändern' : 'Leseziel setzen'}</summary><form class="frage" data-form="ziel"><input name="ziel" type="number" inputmode="numeric" min="0" max="999" value="${ziel || ''}" placeholder="Bücher in ${jahr}" aria-label="Leseziel: Bücher in ${jahr}"><button class="knopf">Speichern</button></form></details>` : ''}
+  <p id="meldung" role="status"></p>
+  <h3>Pro Monat</h3><div class="monate">${s.monate.map((m, i) => `<button data-monat="${i}" aria-label="${namen[i]}: ${buecher(m.length)}"${m.length ? '' : ' disabled'}><span>${m.length || ''}</span><i style="height:${m.length / hoch * 100}px"></i><small>${namen[i][0]}</small></button>`).join('')}</div><div id="monat" role="status"></div>
+  ${s.schnitt ? `<h3>Am besten bewertet</h3>${s.beste.map(b => `<button class="treffer" data-leih="${e(b.id)}">${deckel({ ...b, vol: 0, an: '', privat: false })}<span><b>${e(b.title)}</b><span class="leise">${L.note(b)} von 10</span></span></button>`).join('')}<p class="leise">Durchschnittsnote ${s.schnitt.toLocaleString('de', { maximumFractionDigits: 1 })}</p>` : ''}
+  <h3>Insgesamt</h3><p>${buecher(s.gesamt)} gelesen${s.ohne.length ? `, davon ${s.ohne.length} ohne Lesedatum` : ''}.</p>${s.ohne.length ? '<button class="knopf" data-tu="nachtragen">Lesedatum nachtragen</button>' : ''}`);
+}
 // ---- Cover: eigenes Bild und Zuschnitt ----
 function coverSichern(b, felder, zeigen = true) {
   if (b.fehlt) {
@@ -426,16 +459,17 @@ function leihListe() {
 }
 function detail(b) {
   jetzt = b;
-  blatt(name(b), `<div class="kopf"><div class="links">${deckel(b, b.gelesen && !gast)}<button class="lupe" data-tu="gross" aria-label="Cover groß ansehen"></button>${gast ? '' : `<button class="glas bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button><button class="glas zuschnitt" data-tu="zuschneiden" aria-label="Cover zuschneiden"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><g transform="matrix(-1 0 0 1 24 0)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/></g><circle cx="12" cy="12.9" r=".9" fill="#fff"/></g></svg></button>`}</div><div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : gast ? '' : `<button class="textknopf gelesen" data-tu="gelesen" aria-pressed="${!!b.gelesen}">${b.gelesen ? '<span aria-hidden="true">✓</span>Gelesen' : 'Als gelesen abhaken'}</button><button class="textknopf liest" data-tu="liest" aria-pressed="${!!b.liest}">${b.liest ? `${LESEZEICHEN}Lese ich gerade` : 'Lese ich gerade'}</button><button class="textknopf privat" data-tu="privat" aria-pressed="${!!b.privat}">${b.privat ? `${SCHLOSS}Wird nicht geteilt` : 'Nicht teilen'}</button>`}${gast && b.liest ? `<p class="liest">${LESEZEICHEN}<b>Wird gerade gelesen</b></p>` : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : ''}</div>${shops(b)}</div>
-  ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
+  blatt(name(b), `<div class="kopf"><div class="links">${deckel(b, b.gelesen && !gast)}<button class="lupe" data-tu="gross" aria-label="Cover groß ansehen"></button>${gast || b.wunsch ? '' : `<button class="glas bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button><button class="glas zuschnitt" data-tu="zuschneiden" aria-label="Cover zuschneiden"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><g transform="matrix(-1 0 0 1 24 0)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/></g><circle cx="12" cy="12.9" r=".9" fill="#fff"/></g></svg></button>`}</div><div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? b.wunsch ? '' : '<p><b>Fehlt in deinem Regal</b></p>' : gast ? '' : `<button class="textknopf gelesen" data-tu="gelesen" aria-pressed="${!!b.gelesen}">${b.gelesen ? '<span aria-hidden="true">✓</span>Gelesen' : 'Als gelesen abhaken'}</button>${b.gelesen ? `<label class="am">am ${datumFeld(b)}</label>` : ''}<button class="textknopf liest" data-tu="liest" aria-pressed="${!!b.liest}">${b.liest ? `${LESEZEICHEN}Lese ich gerade` : 'Lese ich gerade'}</button><button class="textknopf privat" data-tu="privat" aria-pressed="${!!b.privat}">${b.privat ? `${SCHLOSS}Wird nicht geteilt` : 'Nicht teilen'}</button>`}${gast && b.liest ? `<p class="liest">${LESEZEICHEN}<b>Wird gerade gelesen</b></p>` : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : ''}</div><div class="rand">${shops(b)}${b.fehlt || gast && !st.books.some(x => L.gleich(x, b)) ? herzKnopf(b) : ''}</div></div>
+  ${b.fehlt ? `<button class="knopf voll" data-tu="habich">${b.wunsch ? 'Habe ich jetzt' : 'Habe ich schon'}</button>${st.books.length && b.series && b.vol ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
   ${gast && st.books.some(x => L.gleich(x, b)) ? '<button class="knopf uebernehmen" data-tu="coverWahl">Cover übernehmen</button>' : ''}${bewertung(b)}
   <h3>Klappentext</h3>${klappentext(b)}
   ${b.fehlt || gast ? '' : `<div class="tun">${b.an ? '<button class="knopf voll" data-tu="zurueck">Ist wieder da</button>' : '<button class="knopf" data-tu="verleihen">Verleihen</button>'}<button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button>${alle().length ? '<button class="knopf" data-tu="coverWahl">Cover von anderen</button>' : ''}<button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
 }
 
+let fuerWunsch = false;   // „Buch hinzufügen“ wurde aus der Wunschliste geöffnet
 function hinzu(text = '', meldung = '') {
   eigenesCover = '';
-  blatt('Buch hinzufügen', `<button class="knopf voll" data-tu="scan">Strichcode scannen</button>
+  blatt(fuerWunsch ? 'Auf die Wunschliste' : 'Buch hinzufügen', `<button class="knopf voll" data-tu="scan">Strichcode scannen</button>
   <button class="knopf" data-tu="foto">Cover oder Rückseite fotografieren</button>
   <form class="frage" data-form="suche"><input id="frage" value="${e(text)}" placeholder="ISBN oder Titel" aria-label="ISBN oder Titel" autocomplete="off" enterkeyhint="search"><button class="knopf">Suchen</button></form>
   <p id="meldung" role="status">${e(meldung)}</p><div id="treffer"></div>
@@ -491,7 +525,7 @@ function formular(b) {
   blatt(b.id ? 'Buch bearbeiten' : b.title ? 'Buch gefunden' : 'Neues Buch', `<form data-form="buch">
   ${schon ? '<p><b>Dieses Buch steht schon in deinem Regal.</b></p>' : ''}
   ${b.title ? `<div class="kopf">${deckel(b)}<div><p><b>${e(b.title)}</b></p><p>${e(b.author)}</p></div></div>` : ''}
-  <button class="knopf voll">${b.id ? 'Speichern' : 'Ins Regal stellen'}</button>
+  <button class="knopf voll">${b.id ? 'Speichern' : fuerWunsch ? 'Auf die Wunschliste' : 'Ins Regal stellen'}</button>
   ${feld('title', 'Titel', b.title, 'required')}${feld('author', 'Autor', b.author)}
   ${feld('genre', 'Genre', reihe?.genre || b.genre, 'list="genres"')}<datalist id="genres">${genres.map(g => `<option value="${e(g)}">`).join('')}</datalist>
   ${feld('series', 'Reihe', reihe?.series || b.series)}
@@ -540,6 +574,7 @@ function einsetzen(platz) {
 }
 
 function sichern(b) {
+  if (st.wunsch) st.wunsch = st.wunsch.filter(w => !L.gleich(w, b));   // steht jetzt im Regal
   if (st.books.some(x => x.id === b.id)) st.books = st.books.map(x => x.id === b.id ? b : x);
   else st.books.push(b = { ...b, id: b.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
   // Eine Reihe steht immer zusammen: gleiches Genre für alle Bände
@@ -548,7 +583,7 @@ function sichern(b) {
   if (b.series && !st.series[L.norm(b.series)]?.stand) reiheLaden(b.series, b.author);
   navigator.storage?.persist?.();
 }
-const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto, schnitt, gelesen, liest, privat, wertung, an, seit }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '', ...(schnitt ? { schnitt } : {}), ...(gelesen ? { gelesen } : {}), ...(liest ? { liest } : {}), ...(privat ? { privat } : {}), ...(wertung ? { wertung } : {}), ...(an ? { an, seit } : {}) });
+const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto, schnitt, gelesen, am, liest, privat, wertung, an, seit }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '', ...(schnitt ? { schnitt } : {}), ...(gelesen ? { gelesen } : {}), ...(am ? { am } : {}), ...(liest ? { liest } : {}), ...(privat ? { privat } : {}), ...(wertung ? { wertung } : {}), ...(an ? { an, seit } : {}) });
 
 // ---- Gemeinsames Regal (Firebase Realtime Database über REST) ----
 const adresse = c => `https://${c.replace('~', '/lists/')}.json`;
@@ -895,10 +930,24 @@ const TU = {
     const da = st.books.find(x => x.id === jetzt.id);
     if (!da) { $('d').close(); return melden('Dieses Buch steht nicht mehr im Regal.'); }
     // Eine Bewertung bleibt gemerkt, auch wenn der Haken wegkommt. Fertig gelesen beendet „Lese ich gerade“.
-    const { gelesen, liest, ...b } = da, neu = gelesen ? { ...b, ...(liest ? { liest } : {}) } : { ...b, gelesen: true };
+    const { gelesen, liest, ...b } = da, neu = gelesen ? { ...b, ...(liest ? { liest } : {}) } : { ...b, gelesen: true, am: b.am || heute() };
     sichern(neu); detail(neu);
     document.querySelector('.gelesen').focus();
   },
+  herz() {
+    const w = gewuenscht(jetzt);
+    if (w) { st.wunsch = st.wunsch.filter(x => x !== w); merken(); zeichnen(); } else wuenschen(jetzt);
+    document.querySelector('.herzknopf').setAttribute('aria-pressed', !w);
+    melden(w ? 'Von der Wunschliste genommen.' : 'Steht auf deiner Wunschliste.');
+  },
+  neu() { fuerWunsch = false; hinzu(); },
+  wunsch: () => wunschListe(),
+  mehr: () => blatt('Mehr', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
+  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button><button class="knopf" data-tu="ueber">Über die App</button>
+  <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`),
+  wunschNeu() { fuerWunsch = true; hinzu(); },
+  statistik: () => statistik(+heute().slice(0, 4)),
+  nachtragen: () => blatt('Lesedatum nachtragen', `<p class="leise">Ein ungefähres Datum reicht. Was du leer lässt, zählt nur in der Gesamtzahl.</p>${L.statistik(st.books, statJahr).ohne.map(b => `<label class="zeile fremd"><span>${e(b.title)}</span>${datumFeld(b)}</label>`).join('')}<button class="knopf voll" data-tu="statistik">Fertig</button>`),
   privat() {
     const da = st.books.find(x => x.id === jetzt.id);
     if (!da) { $('d').close(); return melden('Dieses Buch steht nicht mehr im Regal.'); }
@@ -927,8 +976,8 @@ const TU = {
   einsetzen: () => einsetzen(jetzt),
   ausReihe() { sichern({ ...jetzt, series: '', vol: 0 }); $('d').close(); melden('Das Buch steht jetzt einzeln.'); },
   habich() {
-    const b = jetzt, r = st.books.find(x => L.norm(x.series) === L.norm(b.series));
-    sichern(rein({ ...b, title: b.title || `${b.series} ${b.vol}`, genre: r?.genre || '', series: r?.series || b.series }));
+    const b = jetzt, r = b.series && st.books.find(x => L.norm(x.series) === L.norm(b.series));
+    sichern(rein({ ...b, title: b.title || `${b.series} ${b.vol}`, genre: r?.genre || b.genre || '', series: r?.series || b.series }));
     $('d').close(); melden('Steht jetzt im Regal.');
   },
   loeschen() {
@@ -1016,8 +1065,10 @@ const TU = {
     melden('Reihen sind aktuell.');
   },
 };
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('menu').open) { $('menu').open = false; $('menu').firstChild.focus(); } });
 document.addEventListener('click', ev => {
   if (!ev.target.closest('.shops summary')) document.querySelector('.shops[open]')?.removeAttribute('open');
+  if (!ev.target.closest('#menu summary')) $('menu').open = false;
   const b = ev.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.tu) TU[d.tu]();
@@ -1026,6 +1077,12 @@ document.addEventListener('click', ev => {
   else if (d.deko) dekoWaehlen(d.deko);
   else if (d.stelle) { if (d.stelle === 'auto') delete st.deko[dekoPlatz]; else st.deko[dekoPlatz] = d.stelle; speichern(); $('d').close(); }
   else if (d.an) leihen(jetzt.id, d.an);
+  else if (d.wunsch) detail({ ...st.wunsch.find(w => w.id === d.wunsch), fehlt: true, wunsch: true });
+  else if (d.jahr) statistik(+d.jahr);
+  else if (d.monat) {
+    document.querySelectorAll('[data-monat]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('monat').innerHTML = `<p><b>${e(b.getAttribute('aria-label'))}</b></p><p>${L.statistik(st.books, statJahr).monate[d.monat].map(x => e(x.title)).join('<br>')}</p>`;
+  }
   else if (d.leih) detail(sicht().books.find(b => b.id === d.leih));
   else if (d.regal) regalZeigen(alle()[d.regal - 1]);
   else if (d.person) person(register.leute.find(p => p.id === d.person));
@@ -1076,6 +1133,11 @@ document.addEventListener('submit', ev => {
     if (!ids.length) return sag('Wähle mindestens ein Buch aus.');
     return genreSichern(ids, f.get('name'));
   }
+  if (ev.target.dataset.form === 'ziel') {
+    const n = Math.min(999, Math.max(0, parseInt(new FormData(ev.target).get('ziel')) || 0)), { [statJahr]: _, ...rest } = st.ziel || {};
+    st.ziel = n ? { ...rest, [statJahr]: n } : rest; merken();
+    return statistik(statJahr);
+  }
   if (ev.target.dataset.form === 'filter') { filter = filterWerte(ev.target); $('d').close(); return zeichnen(); }
   if (ev.target.dataset.form === 'wertung') {
     const f = ev.target, da = st.books.find(x => x.id === jetzt.id);
@@ -1099,11 +1161,21 @@ document.addEventListener('submit', ev => {
   if (f.isbn.trim() && !isbn) return sag('Diese ISBN stimmt nicht. Prüfe die Ziffern oder lass das Feld leer.');
   const neu = !jetzt.id, k = L.norm(f.series);
   const b = { ...rein(jetzt), cover: ev.target.dataset.cover || jetzt.cover || '', title: f.title.trim(), author: f.author.trim(), genre: f.genre.trim(), series: f.series.trim(), vol: L.band(f.vol), isbn, blurb: f.blurb.trim() };
+  if (neu && fuerWunsch) {
+    if (gewuenscht(b)) return wunschListe(`„${b.title}“ steht schon auf der Liste.`);
+    wuenschen(b); return wunschListe(`„${b.title}“ steht auf der Liste.`);
+  }
   if (k) st.series[k] = { ...st.series[k], total: Math.min(300, parseInt(f.total) || 0) };
   sichern(b);
   if (neu) hinzu('', `„${b.title}“ steht im Regal. Gleich das nächste?`); else $('d').close();
 });
-$('plus').onclick = () => hinzu();
+$('blatt').addEventListener('change', ev => {   // Lesedatum
+  const id = ev.target.dataset.am, da = id && st.books.find(b => b.id === id);
+  if (!da) return;
+  const { am, ...b } = da, neu = ev.target.value;
+  sichern(neu ? { ...b, am: neu } : b);
+  if (jetzt?.id === id) jetzt = st.books.find(x => x.id === id);
+});
 // ---- Über die App: Titel und Text. Beim Ändern von Knöpfen und Abläufen hier mitziehen. ----
 const UEBER = [
   ['Was die App macht', `<p>Dein Bücherregal von zu Hause, immer dabei. Du siehst, was du hast, welche Bände einer Reihe fehlen, was du gelesen und was du verliehen hast.</p>
@@ -1112,20 +1184,18 @@ const UEBER = [
   <p><b>Android</b></p><ol><li>Diese Seite in <b>Chrome</b> öffnen.</li><li>Oben rechts auf ⋮ tippen.</li><li>„Zum Startbildschirm hinzufügen“ oder „App installieren“.</li></ol>
   <p><b>Wichtig beim iPhone:</b> Safari und das Symbol speichern getrennt. Lege das Symbol am besten an, bevor du Bücher einträgst. Hast du schon welche in Safari, nimm sie über „Sicherung speichern“ und „Sicherung laden“ mit.</p>
   <p>Lösche das Symbol nicht ohne Sicherung, sonst können deine Bücher weg sein.</p>`],
-  ['Bücher hinzufügen', `<p>Tippe auf „Buch hinzufügen“. Es gibt vier Wege:</p><ul><li>Strichcode auf der Rückseite scannen</li><li>Cover oder Rückseite fotografieren</li><li>ISBN oder Titel eintippen</li><li>von Hand eintragen</li></ul>
+  ['Bücher hinzufügen', `<p>Tippe unten rechts auf ⋮, dann auf „Buch hinzufügen“. Es gibt vier Wege:</p><ul><li>Strichcode auf der Rückseite scannen</li><li>Cover oder Rückseite fotografieren</li><li>ISBN oder Titel eintippen</li><li>von Hand eintragen</li></ul>
   <p>Genre, Reihe und Band füllt die App aus, soweit sie bekannt sind. Prüfe sie kurz, bevor du das Buch ins Regal stellst.</p>`],
   ['Bücher bearbeiten', `<p>Tippe ein Buch im Regal an:</p><ul><li><b>Als gelesen abhaken:</b> Das Cover bekommt eine grüne Ecke. Sobald du das Buch bewertest, wird sie golden. Neue Bücher gelten als ungelesen.</li><li><b>Lese ich gerade:</b> Das Cover bekommt ein rotes Lesezeichen. Das geht auch bei mehreren Büchern gleichzeitig.</li><li><b>Nicht teilen:</b> Das Buch bekommt ein Schloss, niemand sonst sieht es. Es liegt dann nur auf diesem Gerät und in deiner Sicherung. Alle anderen Bücher werden geteilt.</li><li><b>Bearbeiten:</b> Titel, Autor, Band oder Klappentext ändern.</li><li><b>Verleihen:</b> merkt sich, wer das Buch hat und seit wann. „Ist wieder da“ beendet das.</li><li><b>Einkaufswagen:</b> sucht das Buch bei Thalia, Amazon oder Hugendubel.</li><li><b>Entfernen:</b> nimmt es aus dem Regal.</li></ul>`],
   ['Bewerten und filtern', `<ul><li><b>Bewerten:</b> Buch öffnen und als gelesen abhaken, dann „Bewerten“ antippen. Jedes Kriterium geht von 1 bis 10. Was du nicht bewerten willst, bleibt ganz links.</li><li><b>Gesamtnote:</b> Die App schlägt den Durchschnitt der Kriterien vor. Du kannst die Note selbst verschieben. Spice und Romantik zählen nicht mit.</li><li><b>Filtern:</b> Tippe auf das Filter-Symbol neben der Suche und wähle, was ein Buch mindestens haben soll, zum Beispiel Romantik ab 7.</li></ul>`],
+  ['Wunschliste und Lesestatistik', `<ul><li><b>Wunschliste:</b> Tippe bei einem fehlenden Band oder bei einem Buch von anderen auf das Herz. Unter ⋮, dann „Wunschliste“ steht die Liste, dort fügst du auch Bücher per Strichcode, Foto oder Suche hinzu. „Habe ich jetzt“ stellt das Buch ins Regal. Die Liste siehst nur du.</li><li><b>Lesedatum:</b> Beim Abhaken merkt sich die App das Datum. Du kannst es im geöffneten Buch ändern.</li><li><b>Lesestatistik:</b> ⋮, dann „Lesestatistik“. Dort setzt du auch dein Leseziel. Tippe einen Monat an, um die Bücher zu sehen.</li></ul>`],
   ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> erscheint unter dem Buch, wenn kein Cover gefunden wurde.</li><li><b>Cover von anderen übernehmen:</b> Öffne dein Buch und tippe auf „Cover von anderen“. Du siehst alle Cover, die die anderen für dieses Buch haben, und tippst das gewünschte an.</li></ul>`],
   ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
-  ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Menü ⋮, dann „Nach neuen Bänden suchen“.</li></ul>`],
+  ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> ⋮, dann „Mehr“ und „Nach neuen Bänden suchen“.</li></ul>`],
   ['Deko', `<p>Auf freien Plätzen stehen Pflanzen, Lampen und mehr. Zu manchen Reihen gibt es passende Stücke, zum Beispiel einen goldenen Babydrachen. Tippe die Deko an, um sie auszutauschen.</p>`],
-  ['Teilen und sichern', `<p>Unter Menü ⋮, dann „Teilen“ stehen alle, die in der App ihren Namen eingetragen haben. Tippe einen Namen an und wähle:</p><ul><li><b>Ansehen:</b> Die Person sieht deine Bücher, Bewertungen, Notizen und was du gerade liest. Ändern kann sie nichts.</li><li><b>Zusammen bearbeiten:</b> Ihr habt ein Regal und könnt beide alles ändern. Die Person bekommt dafür eine Einladung.</li></ul><p>Teilt jemand mit dir, wechselst du oben zwischen den Regalen.</p><p><b>Nur die App:</b> „Nur die App teilen“ verschickt die App ohne deine Bücher. Die andere Person hat dann ihr eigenes, leeres Regal.</p>
+  ['Teilen und sichern', `<p>Unter ⋮, dann „Teilen“ stehen alle, die in der App ihren Namen eingetragen haben. Tippe einen Namen an und wähle:</p><ul><li><b>Ansehen:</b> Die Person sieht deine Bücher, Bewertungen, Notizen und was du gerade liest. Ändern kann sie nichts.</li><li><b>Zusammen bearbeiten:</b> Ihr habt ein Regal und könnt beide alles ändern. Die Person bekommt dafür eine Einladung.</li></ul><p>Teilt jemand mit dir, wechselst du oben zwischen den Regalen.</p><p><b>Nur die App:</b> „Nur die App teilen“ verschickt die App ohne deine Bücher. Die andere Person hat dann ihr eigenes, leeres Regal.</p>
   <p>„Sicherung speichern“ legt dein Regal als Datei ab. „Sicherung laden“ holt es zurück und ersetzt dabei das aktuelle Regal.</p>`],
 ];
-$('menue').onclick = () => blatt('Einstellungen', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
-  <button class="knopf voll" data-tu="teilen">Teilen</button> <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button><button class="knopf" data-tu="ueber">Über die App</button>
-  <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`);
 $('suche').oninput = zeichnen;
 $('filtern').onclick = filterBlatt;
 zeichnen();

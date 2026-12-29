@@ -250,6 +250,13 @@ const L = {
   KRITERIEN: { stil: 'Schreibstil', lesbar: 'Lesbarkeit', figuren: 'Charaktere', handlung: 'Handlung', spannung: 'Spannung', welt: 'Worldbuilding', humor: 'Humor', tempo: 'Tempo', gefuehl: 'Emotionalität', spice: 'Spice', romantik: 'Romantik' },
   EIGENSCHAFTEN: ['spice', 'romantik'],   // beschreiben nur, zählen nicht zur Note
 
+  // Lesestatistik eines Jahres. am = Lesedatum, bei früher abgehakten Büchern fehlt es
+  statistik(books, jahr) {
+    const g = books.filter(b => b.gelesen), mit = g.filter(b => b.am?.startsWith(jahr + '-')), monate = Array.from({ length: 12 }, () => []);
+    for (const b of mit) monate[+b.am.slice(5, 7) - 1]?.push(b);
+    const noten = mit.filter(b => L.note(b)).sort((a, b) => L.note(b) - L.note(a) || a.title.localeCompare(b.title, 'de'));
+    return { gesamt: g.length, ohne: g.filter(b => !b.am), erstes: Math.min(jahr, ...g.filter(b => b.am).map(b => +b.am.slice(0, 4))), zahl: mit.length, monate, schnitt: noten.length ? noten.reduce((s, b) => s + L.note(b), 0) / noten.length : 0, beste: noten.slice(0, 3) };
+  },
   // Vorschlag für die Gesamtnote: gerundeter Durchschnitt der bewerteten Kriterien, 0 = nichts bewertet
   vorschlag(k = {}) {
     const w = Object.keys(k).filter(n => !L.EIGENSCHAFTEN.includes(n)).map(n => k[n]);
@@ -273,10 +280,10 @@ const L = {
   // Das geht in die Datenbank. Bücher mit privat und Reihen, in denen nur solche stehen, bleiben auf dem Gerät
   flach: st => Object.fromEntries([...st.books.filter(b => !b.privat).map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k && !(b => b.length && b.every(x => x.privat))(st.books.filter(b => L.norm(b.series) === k))).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
 
-  // Kommt ein Regal aus der Datenbank, die privaten Bücher dieses Geräts wieder dazustellen
+  // Kommt ein Regal aus der Datenbank, das Private dieses Geräts wieder dazustellen: Bücher mit Schloss, Wunschliste, Leseziele
   behalten(neu, alt) {
     const p = alt.books.filter(b => b.privat), da = new Set(p.map(b => b.id));
-    return { ...neu, books: [...neu.books.filter(b => !da.has(b.id)), ...p], series: { ...Object.fromEntries(p.map(b => L.norm(b.series)).filter(k => k && alt.series[k]).map(k => [k, alt.series[k]])), ...neu.series } };
+    return { ...neu, ...(alt.wunsch ? { wunsch: alt.wunsch } : {}), ...(alt.ziel ? { ziel: alt.ziel } : {}), books: [...neu.books.filter(b => !da.has(b.id)), ...p], series: { ...Object.fromEntries(p.map(b => L.norm(b.series)).filter(k => k && alt.series[k]).map(k => [k, alt.series[k]])), ...neu.series } };
   },
 
   // Meldung der Datenbank (Pfad und neuer Inhalt) in die flachen Einträge f übernehmen
@@ -317,7 +324,7 @@ const L = {
   },
 
   // Dasselbe Buch, auch in anderer Ausgabe
-  gleich: (a, b) => !!(a.isbn && a.isbn === b.isbn || L.norm(a.title + ' ' + a.author) === L.norm(b.title + ' ' + b.author) || a.series && a.vol && a.vol === b.vol && L.norm(a.series) === L.norm(b.series)),
+  gleich: (a, b) => !!(a.isbn && a.isbn === b.isbn || L.norm(a.title) && L.norm(a.title + ' ' + a.author) === L.norm(b.title + ' ' + b.author) || a.series && a.vol && a.vol === b.vol && L.norm(a.series) === L.norm(b.series)),
 
   // Eigenes Regal beim Beitritt dazustellen, ohne doppelte Bücher
   dazu(fern, mein) {
@@ -331,15 +338,18 @@ const L = {
     if (!d || !Array.isArray(d.books)) throw Error('Das ist keine Bücherregal-Sicherung.');
     const schnitt = s => s && typeof s === 'object' && typeof s.q === 'string' && s.q.length < 500 && L.schnittGut(s.p) ? { schnitt: { q: s.q, p: s.p } } : {};
     const t = v => typeof v === 'string' ? v : '', dnb = v => /^https:\/\/services\.dnb\.de\//.test(t(v)) ? v : '', liste = v => Array.isArray(v) ? v : [], paare = o => Object.entries(o && typeof o === 'object' ? o : {});
+    const buecher = l => liste(l).filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
+        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(b.privat === true ? { privat: true } : {}), ...(/^\d{4}-\d\d-\d\d$/.test(t(b.am)) ? { am: b.am } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) }));
+    const wunsch = buecher(d.wunsch), ziel = paare(d.ziel).filter(([j, n]) => /^\d{4}$/.test(j) && Number.isInteger(n) && n > 0 && n < 1000);
     return {
-      books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
-        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(b.privat === true ? { privat: true } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) })),
+      books: buecher(d.books),
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
         total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
         vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}), ...schnitt(v.schnitt) }])),
         ...(+i.stand ? { stand: +i.stand } : {}), ...(liste(i.alias).length ? { alias: liste(i.alias).map(t).filter(Boolean) } : {}),
       }])),
       deko: Object.fromEntries(paare(d.deko).filter(([k, n]) => /^[12][se] [a-z0-9 ]+$/.test(k) && /^[A-Z][a-z]+$/.test(t(n)))),
+      ...(wunsch.length ? { wunsch } : {}), ...(ziel.length ? { ziel: Object.fromEntries(ziel) } : {}),
       ...(+d.stand ? { stand: +d.stand } : {}),
     };
   },

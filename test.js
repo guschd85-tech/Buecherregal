@@ -117,4 +117,8 @@ const pv = { books: [{ id: '1', title: 'A', series: 'S', privat: true }, { id: '
 A.deepEqual(Object.keys(L.flach(pv)), ['b/3', 's/t', 's/u']);
 A.deepEqual((x => [x.books.map(b => b.title), x.series])(L.behalten({ books: [{ id: '1', title: 'fremd' }, { id: '4', title: 'D' }], series: { t: { total: 9 } } }, pv)), [['D', 'A', 'B'], { s: { total: 1 }, t: { total: 9 } }]);
 A.equal(L.pruefen(pv).books.filter(b => b.privat).length, 2);
+const sb = [{ title: 'A', gelesen: true, am: '2026-03-04', wertung: { k: {}, note: 8 } }, { title: 'B', gelesen: true, am: '2026-03-30', wertung: { k: {}, note: 9 } }, { title: 'C', gelesen: true, am: '2024-12-31' }, { title: 'D', gelesen: true }, { title: 'E', am: '2026-01-01' }];
+A.deepEqual((x => [x.gesamt, x.zahl, x.erstes, x.schnitt, x.beste.map(b => b.title), x.ohne.map(b => b.title), x.monate.map(m => m.length).join('')])(L.statistik(sb, 2026)), [4, 2, 2024, 8.5, ['B', 'A'], ['D'], '002000000000']);
+const wz = L.pruefen({ books: [], wunsch: [{ title: 'W' }, { title: 5 }], ziel: { 2026: 30, x: 3, 2027: -1 } });
+A.deepEqual([wz.wunsch.map(b => b.title), wz.ziel], [['W'], { 2026: 30 }]); A.equal(JSON.stringify(L.flach({ ...wz, books: [] })), '{}'); A.equal(L.behalten({ books: [], series: {} }, wz).wunsch.length, 1);
 console.log('Logik in Ordnung');
