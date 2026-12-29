@@ -157,11 +157,11 @@ let jetzt = null, treffer = [], eigenesCover = '';
 const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
   : b.blurbUrl && navigator.onLine ? `<iframe src="${e(b.blurbUrl)}" title="Klappentext" sandbox="allow-popups" referrerpolicy="no-referrer"></iframe>`
   : `<p class="leise">${b.blurbUrl ? 'Zum Laden brauchst du Internet.' : 'Kein Klappentext gefunden.' + (b.fehlt ? '' : ' Unter „Bearbeiten“ kannst du ihn eintragen oder abfotografieren.')}</p>`;
+const shops = b => `<details class="shops"><summary aria-label="Im Shop suchen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4H5l2.600 11h10.200L20.500 7.500H6"/><circle cx="9" cy="19.500" r="1.300"/><circle cx="16.500" cy="19.500" r="1.300"/></svg></summary><div>${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div></details>`;
 function detail(b) {
   jetzt = b;
-  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}</div></div>
+  blatt(name(b), `<div class="kopf">${deckel(b)}<div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${b.fehlt ? '<p><b>Fehlt in deinem Regal</b></p>' : ''}</div>${shops(b)}</div>
   ${b.fehlt ? `<button class="knopf voll" data-tu="habich">Habe ich schon</button>${st.books.length ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
-  <h3>Im Shop suchen</h3><div class="shops">${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a class="knopf" target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div>
   <h3>Klappentext</h3>${klappentext(b)}
   ${b.fehlt ? '' : `<button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe oder Band ändern' : 'Zu einer Reihe hinzufügen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}`}
   ${b.fehlt ? '' : '<div class="zwei"><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf weg" data-tu="loeschen">Entfernen</button></div>'}`);
@@ -538,6 +538,7 @@ const TU = {
   },
 };
 document.addEventListener('click', ev => {
+  if (!ev.target.closest('.shops summary')) document.querySelector('.shops[open]')?.removeAttribute('open');
   const b = ev.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.tu) TU[d.tu]();
