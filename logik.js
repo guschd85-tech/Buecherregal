@@ -191,15 +191,46 @@ const L = {
   // Alle Auswahlen von k Wörtern, Reihenfolge der Wichtigkeit bleibt
   auswahl(w, k) { return k === 0 ? [[]] : w.flatMap((x, i) => L.auswahl(w.slice(i + 1), k - 1).map(r => [x, ...r])); },
 
-  // Gesicherte Daten prüfen, bevor sie übernommen werden
+  // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON} ----
+  flach: st => Object.fromEntries([...st.books.map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k).map(([k, i]) => ['s/' + k, JSON.stringify(i)])]),
+
+  // Meldung der Datenbank (Pfad und neuer Inhalt) in die flachen Einträge f übernehmen
+  einspielen(f, pfad, daten) {
+    const [g, k] = pfad.split('/').filter(Boolean), setze = (k, v) => { if (typeof v === 'string') f[k] = v; else delete f[k]; };
+    if (k) return setze(g + '/' + k, daten);
+    for (const x of g ? [g] : ['b', 's']) {
+      for (const y in f) if (y.startsWith(x + '/')) delete f[y];
+      for (const [y, v] of Object.entries((g ? daten : daten?.[x]) || {})) setze(x + '/' + y, v);
+    }
+  },
+
+  // Flache Einträge -> geprüftes Regal. Unlesbares wird übergangen.
+  ausFlach(f) {
+    const d = { books: [], series: {} };
+    for (const [k, v] of Object.entries(f)) try { const o = JSON.parse(v); if (k[0] === 'b') d.books.push({ ...o, id: k.slice(2) }); else d.series[k.slice(2)] = o; } catch {}
+    return L.pruefen(d);
+  },
+
+  // Eigenes Regal beim Beitritt dazustellen, ohne doppelte Bücher
+  dazu(fern, mein) {
+    const n = b => L.norm(b.title + ' ' + b.author);
+    const neu = mein.books.filter(b => !fern.books.some(x => x.id === b.id || (b.isbn && x.isbn ? b.isbn === x.isbn : n(b) === n(x))));
+    return { books: [...fern.books, ...neu.map(b => ({ ...b, series: L.regalname(fern, b.series) }))], series: { ...mein.series, ...fern.series } };
+  },
+
+  // Gesicherte oder geteilte Daten prüfen, bevor sie übernommen werden
   pruefen(d) {
     if (!d || !Array.isArray(d.books)) throw Error('Das ist keine Bücherregal-Sicherung.');
-    const t = v => typeof v === 'string' ? v : '';
+    const t = v => typeof v === 'string' ? v : '', dnb = v => /^https:\/\/services\.dnb\.de\//.test(t(v)) ? v : '', liste = v => Array.isArray(v) ? v : [], paare = o => Object.entries(o && typeof o === 'object' ? o : {});
     return {
-      books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: t(b.id) || 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
-        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: /^https:\/\/services\.dnb\.de\//.test(t(b.blurbUrl)) ? b.blurbUrl : '', cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '' })),
-      series: d.series && typeof d.series === 'object' ? d.series : {},
-      ...(d.stand ? { stand: d.stand } : {}),
+      books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
+        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '' })),
+      series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
+        total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
+        vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean) }])),
+        ...(+i.stand ? { stand: +i.stand } : {}), ...(liste(i.alias).length ? { alias: liste(i.alias).map(t).filter(Boolean) } : {}),
+      }])),
+      ...(+d.stand ? { stand: +d.stand } : {}),
     };
   },
 };

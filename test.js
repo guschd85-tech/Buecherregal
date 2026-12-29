@@ -52,4 +52,16 @@ A.equal(L.regale(u, 'reihe').find(r => r.name === 'Neu').plaetze.length, 3);
 L.umbenennen(u, 'Neu', 'NEU'); A.equal(u.books[0].series, 'NEU'); A.deepEqual(u.series.neu.alias, ['Alt']);
 L.umbenennen(u, 'NEU', 'Ziel');
 A.deepEqual([u.books.map(x => x.series + x.genre), u.series.ziel.alias, Object.keys(u.series.ziel.vols)], [['ZielKrimi', 'ZielKrimi'], ['Ziel', 'Alt'], ['3', '4']]);
+// Gemeinsames Regal
+const g = L.pruefen({ books: [{ id: 'a', title: 'A', author: 'X', isbn: '9783551551672', series: 'Neu', vol: 1 }], series: { neu: { total: 3, vols: { 2: { title: 'B', isbn: '9783551551689', alt: [] } }, stand: 5, alias: ['Alt'] } } });
+const f = {};
+L.einspielen(f, '/', { seit: 1, b: { a: L.flach(g)['b/a'] }, s: { neu: L.flach(g)['s/neu'] } });
+A.deepEqual(L.ausFlach(f), g);
+L.einspielen(f, '/b/z', JSON.stringify({ title: 'Z' })); L.einspielen(f, '/b/kaputt', '{'); L.einspielen(f, '/seit', 2);
+A.deepEqual(L.ausFlach(f).books.map(b => b.id), ['a', 'z']);
+L.einspielen(f, '/b/a', null); L.einspielen(f, '/s', null);
+A.deepEqual(Object.keys(f), ['b/z', 'b/kaputt']);
+const zu = L.dazu(g, { books: [{ id: 'q', title: 'anders', author: '', isbn: '9783551551672' }, { id: 'r', title: 'C', author: 'X', isbn: '', series: 'Alt', vol: 3 }], series: {} });
+A.deepEqual(zu.books.map(b => b.id + b.series), ['aNeu', 'rNeu']);   // doppeltes Buch entfällt, umbenannte Reihe wird erkannt
+A.deepEqual(L.pruefen({ books: [], series: { x: { total: '9', vols: { 1: { isbn: '<img>', vol: '"' }, '1x': {} } }, '<b>': {} } }).series, { x: { total: 9, vols: { 1: { title: '', isbn: '', blurbUrl: '', alt: [] } } } });
 console.log('Logik in Ordnung');

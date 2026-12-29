@@ -6,8 +6,13 @@
 - sortiert nach Genre oder Reihe, innerhalb der Reihe nach Band
 - fehlende Bände erscheinen blass, mit Link zu Thalia und Amazon
 - Klappentext beim Antippen
+- auf Wunsch ein gemeinsames Regal für mehrere Geräte
 
-Die Bücher bleiben im Browser des Geräts, Sicherung als Datei über das Menü. Fotos werden auf dem Gerät ausgewertet (Texterkennung in `lib/ocr`). Buchdaten und Klappentexte kommen von der Deutschen Nationalbibliothek, Cover von Google Books und Open Library.
+Die Bücher bleiben im Browser des Geräts, solange das Regal nicht geteilt ist, Sicherung als Datei über das Menü. Fotos werden auf dem Gerät ausgewertet (Texterkennung in `lib/ocr`). Buchdaten und Klappentexte kommen von der Deutschen Nationalbibliothek, Cover von Google Books und Open Library.
+
+## Gemeinsam nutzen
+
+Menü → **Regal teilen** → Adresse einer Firebase Realtime Database eintragen → Link schicken. Die Datenbank der Einkaufsliste passt ohne Änderung (gleiche Regeln), die Anleitung für eine neue steht in der App. Wer den Link hat, kann das Regal lesen und ändern. Den Link nicht in dieses Repository schreiben.
 
 ## Ändern
 

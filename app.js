@@ -4,9 +4,20 @@ let st = { books: [], series: {} };
 try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 let art = localStorage.getItem(KEY + '-art') || 'genre', zeige = [], offen = new Set(), stopp = null, lauf = 0;
 
+// Gemeinsames Regal: conf = "Datenbank~geheimer Schlüssel", gemerkt = zuletzt gemerkte Einträge, ungesendet = eigene Änderungen, die noch nicht in der Datenbank sind
+const CONF = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)~[A-Za-z0-9_-]{20,64}$/;
+let conf = localStorage.getItem(KEY + '-teilen') || '', gemerkt = L.flach(st), ungesendet = new Set(), fern = null, quelle = null, sendet = false;
+if (!CONF.test(conf)) conf = '';
+try { ungesendet = new Set(JSON.parse(localStorage.getItem(KEY + '-ungesendet'))); } catch {}
+
+function merken() {
+  try { localStorage.setItem(KEY + '-ungesendet', JSON.stringify([...ungesendet])); localStorage.setItem(KEY, JSON.stringify(st)); } catch { melden('Speicher voll: Änderung nicht gesichert.'); }
+}
 function speichern() {
-  try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { melden('Speicher voll: Änderung nicht gesichert.'); }
-  zeichnen();
+  const neu = L.flach(st);
+  if (conf) for (const k of new Set([...Object.keys(gemerkt), ...Object.keys(neu)])) if (gemerkt[k] !== neu[k]) ungesendet.add(k);
+  gemerkt = neu;
+  merken(); zeichnen(); senden();
 }
 let toastZeit;
 function melden(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastZeit); toastZeit = setTimeout(() => $('toast').hidden = true, 3500); }
@@ -225,8 +236,8 @@ function einsetzen(platz) {
 }
 
 function sichern(b) {
-  if (b.id) st.books = st.books.map(x => x.id === b.id ? b : x);
-  else st.books.push(b = { ...b, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
+  if (st.books.some(x => x.id === b.id)) st.books = st.books.map(x => x.id === b.id ? b : x);
+  else st.books.push(b = { ...b, id: b.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
   // Eine Reihe steht immer zusammen: gleiches Genre für alle Bände
   if (b.series) for (const x of st.books) if (L.norm(x.series) === L.norm(b.series)) { x.genre = b.genre; x.series = b.series; }
   speichern();
@@ -234,6 +245,105 @@ function sichern(b) {
   navigator.storage?.persist?.();
 }
 const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '' });
+
+// ---- Gemeinsames Regal (Firebase Realtime Database über REST, gleiche Regeln wie die Einkaufsliste) ----
+const adresse = c => `https://${c.replace('~', '/lists/')}.json`;
+// "seit" steht immer dabei: So ist ein leeres Regal von einer gelöschten Datenbank zu unterscheiden
+async function schreiben(c, werte) {
+  const r = await fetch(adresse(c), { method: 'PATCH', body: JSON.stringify({ ...werte, seit: Date.now() }) });
+  if (!r.ok) throw Error('Firebase ' + r.status);
+}
+// Bei gleichzeitiger Änderung desselben Buchs gilt die zuletzt gesendete Fassung
+async function senden() {
+  if (!conf || sendet || !ungesendet.size) return;
+  sendet = true;
+  const c = conf;
+  try {
+    while (c === conf && ungesendet.size) {
+      const w = Object.fromEntries([...ungesendet].map(k => [k, gemerkt[k] ?? null]));
+      await schreiben(c, w);
+      if (c !== conf) break;
+      for (const k in w) { if (fern) L.einspielen(fern, k, w[k]); if ((gemerkt[k] ?? null) === w[k]) ungesendet.delete(k); }
+      merken();
+    }
+  } catch { setTimeout(senden, 30000); } finally { sendet = false; }
+}
+function hoeren() {
+  quelle?.close(); fern = null;
+  const q = quelle = new EventSource(adresse(conf));
+  const nimm = teile => {
+    if (q !== quelle) return;
+    fern ??= {};
+    for (const [pfad, daten] of teile) {
+      // Datenbank gelöscht: nicht das Regal leeren, sondern neu hochladen
+      if (pfad === '/' && daten === null) { fern = {}; ungesendet = new Set(Object.keys(gemerkt)); } else L.einspielen(fern, pfad, daten);
+    }
+    const f = { ...fern };
+    for (const k of ungesendet) L.einspielen(f, k, gemerkt[k]);
+    const neu = L.ausFlach(f), flach = L.flach(neu), namen = Object.keys(flach);
+    if (namen.length !== Object.keys(gemerkt).length || namen.some(k => flach[k] !== gemerkt[k])) { st = { ...neu, stand: st.stand }; gemerkt = flach; merken(); zeichnen(); }
+    senden();
+  };
+  q.addEventListener('put', ev => { const m = JSON.parse(ev.data); nimm([[m.path, m.data]]); });
+  q.addEventListener('patch', ev => { const m = JSON.parse(ev.data); nimm(Object.entries(m.data || {}).map(([k, v]) => [m.path + '/' + k, v])); });
+}
+// Der Schlüssel bleibt in der Adresse: iOS übernimmt ihn so in das Symbol auf dem Home-Bildschirm
+const adresszeile = () => history.replaceState(null, '', location.pathname + (conf && '#' + conf));
+function koppeln(c) {
+  conf = c; ungesendet.clear();
+  if (c) localStorage.setItem(KEY + '-teilen', c); else localStorage.removeItem(KEY + '-teilen');
+  merken(); adresszeile();
+  if (c) hoeren(); else { quelle?.close(); quelle = null; }
+}
+async function verbinden(text) {
+  const host = text.toLowerCase().match(/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)/)?.[0];
+  if (!host) return sag('Das ist keine Datenbank-Adresse. Sie endet auf firebasedatabase.app oder firebaseio.com.');
+  const c = host + '~' + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_'), da = L.flach(st), n = lauf;
+  sag('Verbinde …');
+  try { await schreiben(c, da); } catch { return sag('Keine Verbindung. Prüfe die Adresse, die Regeln der Datenbank und dein Internet.'); }
+  if (n !== lauf) return;
+  koppeln(c); gemerkt = da; speichern(); teilen('Verbunden. Jetzt kannst du den Link schicken.');
+}
+async function beitreten(c) {
+  if (!CONF.test(c) || c === conf) return;
+  if ((conf || st.books.length) && !confirm(conf ? 'Zu diesem anderen gemeinsamen Regal wechseln?' : `Dem gemeinsamen Regal beitreten? Deine ${st.books.length} Bücher kommen mit dazu.`)) return adresszeile();
+  try {
+    await senden();
+    if (ungesendet.size) throw Error('Ungesendete Änderungen');
+    const r = await fetch(adresse(c)), daten = await r.json(), f = {};
+    if (!r.ok || !daten) throw Error('Kein Regal');
+    L.einspielen(f, '/', daten);
+    const da = L.ausFlach(f), neu = conf ? da : L.dazu(da, st), flach = L.flach(neu), plus = Object.entries(flach).filter(([k]) => !(k in f));
+    if (plus.length) await schreiben(c, Object.fromEntries(plus));
+    st = { ...neu, stand: 2 }; gemerkt = flach;
+    koppeln(c); zeichnen(); melden('Ihr nutzt jetzt dasselbe Regal.');
+  } catch { alert('Beitreten hat nicht geklappt. Prüfe dein Internet und öffne den Link noch einmal.'); }
+}
+const REGELN = `{
+  "rules": {
+    "lists": {
+      "$id": {
+        ".read": "$id.length >= 20",
+        ".write": "$id.length >= 20"
+      }
+    }
+  }
+}`;
+function teilen(meldung = '') {
+  // Einkaufsliste liegt auf derselben Adresse: ihre Datenbank vorschlagen, wenn dieser Browser sie kennt
+  const bekannt = (localStorage.getItem('ek-conf') || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
+  blatt('Regal teilen', conf ? `<p>Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
+  <button class="knopf voll" data-tu="link">Link zum Regal teilen</button><p id="meldung" role="status">${e(meldung || (ungesendet.size ? 'Einige Änderungen sind noch nicht übertragen. Das passiert, sobald du Internet hast.' : ''))}</p>
+  <button class="knopf weg" data-tu="loesen">Verbindung auf diesem Gerät lösen</button>`
+  : `<p>Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank. Du kannst die Datenbank der Einkaufsliste mitbenutzen, die beiden stören sich nicht.</p>
+  <form data-form="teilen"><label>Adresse der Datenbank oder Link zur gemeinsamen Einkaufsliste<input name="adresse" value="${e(bekannt ? 'https://' + bekannt : '')}" required inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://….firebasedatabase.app"></label>
+  <p id="meldung" role="status"></p><button class="knopf voll">Verbinden</button></form>
+  <details><summary>Ich habe noch keine Datenbank</summary><ol>
+  <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">Firebase öffnen</a>, mit Google anmelden und ein Projekt erstellen. Google Analytics ausschalten.</li>
+  <li>Im Menü „Realtime Database“ wählen (nicht „Firestore“), dann „Datenbank erstellen“. Standort Belgien, „Gesperrter Modus“.</li>
+  <li>Oben auf „Regeln“ tippen, alles löschen, diesen Code einfügen und veröffentlichen:<pre>${REGELN}</pre><button type="button" class="knopf" data-tu="regeln">Code kopieren</button></li>
+  <li>Oben auf „Daten“ tippen, die Adresse kopieren und hier eintragen.</li></ol></details>`);
+}
 
 // ---- Kamera und Foto ----
 const nachladen = src => new Promise((ok, nein) => { if (document.querySelector(`script[src="${src}"]`)?.fertig) return ok(); const s = document.createElement('script'); s.src = src; s.onload = () => { s.fertig = true; ok(); }; s.onerror = () => { s.remove(); nein(Error(src)); }; document.head.append(s); });
@@ -387,10 +497,21 @@ const TU = {
     dateiWaehlen('.json,application/json', async datei => {
       try {
         const neu = L.pruefen(JSON.parse(await datei.text()));
-        if (st.books.length && !confirm(`Dein Regal mit ${st.books.length} Büchern durch die Sicherung mit ${neu.books.length} Büchern ersetzen?`)) return;
+        if (st.books.length && !confirm(`Dein Regal mit ${st.books.length} Büchern durch die Sicherung mit ${neu.books.length} Büchern ersetzen?${conf ? ' Das gilt für alle, mit denen du das Regal teilst.' : ''}`)) return;
         st = neu; speichern(); $('d').close(); melden('Sicherung geladen.');
       } catch { melden('Diese Datei ist keine Bücherregal-Sicherung.'); }
     });
+  },
+  teilen: () => teilen(),
+  async link() {
+    const url = location.origin + location.pathname + '#' + conf;
+    try { if (navigator.share) await navigator.share({ title: 'Unser Bücherregal', url }); else { await navigator.clipboard.writeText(url); sag('Link kopiert.'); } }
+    catch (err) { if (err.name !== 'AbortError') sag(url); }
+  },
+  async regeln() { try { await navigator.clipboard.writeText(REGELN); melden('Code kopiert.'); } catch { getSelection().selectAllChildren(document.querySelector('#blatt pre')); } },
+  loesen() {
+    if (!confirm('Verbindung auf diesem Gerät lösen? Eine Kopie des Regals bleibt hier.')) return;
+    koppeln(''); $('d').close(); melden('Verbindung gelöst.');
   },
   async reihen() {
     $('d').close(); melden('Reihen werden aktualisiert …');
@@ -435,6 +556,7 @@ document.addEventListener('submit', ev => {
     if (!vol) return sag('Gib die Bandnummer ein.');
     return inReihe(jetzt, s, vol);
   }
+  if (ev.target.dataset.form === 'teilen') return verbinden(new FormData(ev.target).get('adresse'));
   if (ev.target.dataset.form === 'suche') { document.activeElement?.blur(); return suchen($('frage').value); }
   const f = Object.fromEntries(new FormData(ev.target)), isbn = L.isbn(f.isbn);
   if (f.isbn.trim() && !isbn) return sag('Diese ISBN stimmt nicht. Prüfe die Ziffern oder lass das Feld leer.');
@@ -445,8 +567,8 @@ document.addEventListener('submit', ev => {
   if (neu) hinzu('', `„${b.title}“ steht im Regal. Gleich das nächste?`); else $('d').close();
 });
 $('plus').onclick = () => hinzu();
-$('menue').onclick = () => blatt('Einstellungen', `<p class="leise">Deine Bücher liegen nur auf diesem Gerät. Sichere sie ab und zu als Datei.</p>
-  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button>
+$('menue').onclick = () => blatt('Einstellungen', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
+  <button class="knopf voll" data-tu="teilen">Regal teilen</button>  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button>
   <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`);
 $('suche').oninput = zeichnen;
 zeichnen();
@@ -457,4 +579,8 @@ if (!st.stand) {
   speichern();
   (async () => { for (const k of neu) { const b = st.books.find(x => L.norm(x.series) === k); if (b) await reiheLaden(b.series, b.author); } })();
 }
+beitreten(location.hash.slice(1)).then(() => { if (conf && !quelle) { if (!location.hash) adresszeile(); hoeren(); } });
+addEventListener('hashchange', () => location.reload());   // Link geöffnet, während die App schon läuft
+addEventListener('online', senden);
+document.addEventListener('visibilitychange', () => { if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
