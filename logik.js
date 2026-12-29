@@ -74,7 +74,7 @@ const L = {
     return [...da, ...fehlt].sort((a, b) => (a.vol || 999) - (b.vol || 999) || a.title.localeCompare(b.title, 'de'));
   },
 
-  // Regalbretter: [{name, plaetze}], sortiert nach Genre oder Reihe, darin Autor, Reihe, Band
+  // Regalbretter: [{name, plaetze}], sortiert nach Genre oder Reihe, darin erst Reihen, dann Einzelbände, jeweils nach Autor
   regale(st, art = 'genre', suche = '') {
     const gruppen = new Map();
     for (const b of st.books) {
@@ -83,7 +83,7 @@ const L = {
     }
     const q = L.norm(suche), bretter = new Map();
     const sortiert = [...gruppen.values()].sort((a, b) =>
-      L.nachname(a.author).localeCompare(L.nachname(b.author), 'de') || (a.series || a.title).localeCompare(b.series || b.title, 'de'));
+      !a.series - !b.series || L.nachname(a.author).localeCompare(L.nachname(b.author), 'de') || (a.series || a.title).localeCompare(b.series || b.title, 'de'));
     for (const b of sortiert) {
       let p = b.series ? L.plaetze(b.series, st.books, st.series[L.norm(b.series)]) : [b];
       if (q) p = p.filter(x => L.norm([x.title, x.author, x.series, x.isbn].join(' ')).includes(q));

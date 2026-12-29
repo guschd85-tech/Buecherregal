@@ -61,13 +61,17 @@ const deckel = b => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">$
 function zeichnen() {
   const regale = L.regale(st, art, $('suche').value);
   zeige = [];
-  const kachel = b => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : ''))}">${deckel(b)}</button>`; };
+  const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : ''))}">${deckel(b)}</button>`; };
   $('regale').innerHTML = regale.map(r => {
     // Fehlen mehrere Bände einer Reihe, steht am Ende der Reihe ein leeres Buch mit der Anzahl. Tippen klappt sie auf und zu.
+    // Jede Reihe beginnt auf einem eigenen Brett, Einzelbände teilen sich eins (.neu)
+    let vor = null;
     const html = r.plaetze.map((b, i) => {
       const k = L.norm(b.series), n = k ? r.plaetze.filter(x => x.fehlt && L.norm(x.series) === k).length : 0, auf = offen.has(k);
       const ende = n > 1 && L.norm(r.plaetze[i + 1]?.series) !== k;
-      return (b.fehlt && n > 1 && !auf ? '' : kachel(b)) + (ende ? `<button class="buch fehlt mehr" data-mehr="${e(k)}" aria-expanded="${auf}" aria-label="${e(b.series)}: ${n} fehlende Bände ${auf ? 'zuklappen' : 'zeigen'}"><span class="deckel">${auf ? '<span>wieder<br>schließen</span>' : `<span><strong>${n}</strong>fehlen</span>`}</span></button>` : '');
+      const zeigen = !(b.fehlt && n > 1 && !auf), neu = zeigen && k !== vor;
+      if (zeigen) vor = k;
+      return (zeigen ? kachel(b, neu) : '') + (ende ? `<button class="buch fehlt mehr" data-mehr="${e(k)}" aria-expanded="${auf}" aria-label="${e(b.series)}: ${n} fehlende Bände ${auf ? 'zuklappen' : 'zeigen'}"><span class="deckel">${auf ? '<span>wieder<br>schließen</span>' : `<span><strong>${n}</strong>fehlen</span>`}</span></button>` : '');
     }).join('');
     const da = r.plaetze.filter(b => !b.fehlt).length, fehlt = r.plaetze.length - da;
     const stift = art === 'reihe' && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';

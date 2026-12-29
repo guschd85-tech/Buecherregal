@@ -9,7 +9,7 @@ const st = { books: [b('1', 'C', 'Joanne K. Rowling', 'Fantasy', 'Harry Potter',
   series: { 'harry potter': { vols: { 2: { title: 'Kammer', isbn: '9783551551689' }, 4: { title: 'Feuerkelch' } } } } };
 const r = L.regale(st);
 A.deepEqual(r.map(x => x.name), ['Fantasy', 'Horror']);
-A.deepEqual(r[0].plaetze.map(p => (p.fehlt ? '-' : '') + p.title), ['Momo', 'A', '-Kammer', 'C', '-Feuerkelch']);
+A.deepEqual(r[0].plaetze.map(p => (p.fehlt ? '-' : '') + p.title), ['A', '-Kammer', 'C', '-Feuerkelch', 'Momo']);
 A.deepEqual(L.regale(st, 'reihe').map(x => x.name), ['Harry Potter', 'Einzelbände']);
 A.deepEqual(L.regale(st, 'genre', 'momo').map(x => x.plaetze.length), [1]);
 A.equal(L.plaetze('Harry Potter', st.books, { total: 7 }).length, 7);

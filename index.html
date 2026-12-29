@@ -39,6 +39,7 @@ section h2 small{font:14px system-ui,sans-serif;color:#c3d2ce;white-space:nowrap
 .regal{--zeile:calc(var(--h) + var(--brett) + var(--fuge));display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:var(--zeile);column-gap:10px;padding:0 12px;border-radius:4px;
 background:repeating-linear-gradient(transparent 0 calc(var(--h) + var(--fuge) - 10px),#0004 calc(var(--h) + var(--fuge)),var(--holz) calc(var(--h) + var(--fuge)) calc(var(--h) + var(--fuge) + 9px),var(--holz2) calc(var(--h) + var(--fuge) + 9px) var(--zeile)),var(--wand2)}
 .buch{border:0;padding:0;background:none;height:calc(var(--h) + var(--fuge));display:flex;align-items:flex-end;justify-content:center;position:relative;min-width:0}
+.neu{grid-column-start:1}
 .deckel{position:relative;display:block;max-width:100%;height:122px;width:84px;border-radius:2px 4px 4px 2px;overflow:hidden;background:var(--c);color:#fff;box-shadow:0 2px 5px #0007;text-align:left}
 .deckel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0003 0,#fff3 4%,#0002 7%,transparent 10%)}
 .deckel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
