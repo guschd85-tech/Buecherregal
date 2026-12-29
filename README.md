@@ -24,4 +24,4 @@ Menü → **Teilen** → Adresse einer Firebase Realtime Database eintragen → 
 
 ## Ändern
 
-Dateien direkt ändern, dann `node test.js`. Jeder Push auf `main` veröffentlicht die Seite. Voraussetzung: **Settings → Pages → Source: GitHub Actions**.
+Dateien direkt ändern, dann `node test.js`. Jeder Push auf `main` baut die Seite (`bauen.py`) und veröffentlicht sie. Voraussetzung: **Settings → Pages → Source: GitHub Actions**.

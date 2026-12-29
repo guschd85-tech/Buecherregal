@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node test.js
-      - run: mkdir _site && cp -r index.html app.js logik.js sw.js manifest.json icon.png lib _site/
+      - run: python3 bauen.py
       - uses: actions/upload-pages-artifact@v3
       - uses: actions/deploy-pages@v4
         id: p

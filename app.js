@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id), e = L.esc;
 const KEY = 'buecherregal';
+// Eine alte Kopie von index.html kennt neuere Teile nicht: ergänzen, statt beim Start abzubrechen. Seit bauen.py kommen beide zusammen.
+for (const id of ['wessen', 'genreNeu']) if (!$(id)) { const x = document.createElement('div'); x.id = id; x.hidden = true; $('regale').after(x); }
 let st = { books: [], series: {}, deko: {} };
 try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 let art = localStorage.getItem(KEY + '-art') || 'genre', zeige = [], offen = new Set(), stopp = null, lauf = 0;

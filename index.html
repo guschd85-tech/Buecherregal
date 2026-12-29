@@ -147,6 +147,14 @@ pre{margin:8px 0 0;padding:10px;border-radius:8px;background:#fff;font-size:13px
 <button id="plus">Buch hinzufügen</button>
 <div id="toast" role="status" hidden></div>
 <dialog id="d"><div class="blatt" id="blatt"></div></dialog>
+<script>
+// Scheitert der Start, soll das zu sehen sein. Die Bücher bleiben davon unberührt.
+addEventListener('error', ev => {
+  if (!ev.message || document.querySelector('.regal,.leer')) return;
+  document.getElementById('regale').innerHTML = '<div class="leer"><h2>Die App startet nicht richtig</h2><p>Deine Bücher sind noch da. Schließe die App ganz und öffne sie mit Internet neu.</p><p></p></div>';
+  document.querySelector('.leer p:last-child').textContent = ev.message;
+});
+</script>
 <script src="logik.js"></script>
 <script src="app.js"></script>
 </body>
