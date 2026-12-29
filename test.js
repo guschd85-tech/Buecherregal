@@ -63,6 +63,9 @@ L.einspielen(f, '/b/z', JSON.stringify({ title: 'Z' })); L.einspielen(f, '/b/kap
 A.deepEqual(L.ausFlach(f).books.map(b => b.id), ['a', 'z']);
 L.einspielen(f, '/b/a', null); L.einspielen(f, '/s', null);
 A.deepEqual(Object.keys(f), ['b/z', 'b/kaputt']);
+const dk = L.pruefen({ books: [], deko: { '1s alt': 'Lampe', '1e krimi': 'Ork', '3s x': 'Lampe', '1s y': '<b>' } });
+A.deepEqual(dk.deko, { '1s alt': 'Lampe', '1e krimi': 'Ork' }); A.deepEqual(L.ausFlach(L.flach(dk)), dk);
+L.umbenennen(dk, 'Alt', 'Neu'); A.deepEqual(dk.deko, { '1s neu': 'Lampe', '1e krimi': 'Ork' });
 const zu = L.dazu(g, { books: [{ id: 'q', title: 'anders', author: '', isbn: '9783551551672' }, { id: 'r', title: 'C', author: 'X', isbn: '', series: 'Alt', vol: 3 }], series: {} });
 A.deepEqual(zu.books.map(b => b.id + b.series), ['aNeu', 'rNeu']);   // doppeltes Buch entfällt, umbenannte Reihe wird erkannt
 A.deepEqual(L.pruefen({ books: [], series: { x: { total: '9', vols: { 1: { isbn: '<img>', vol: '"' }, '1x': {} } }, '<b>': {} } }).series, { x: { total: 9, vols: { 1: { title: '', isbn: '', blurbUrl: '', alt: [] } } } });
@@ -74,6 +77,6 @@ A.equal(L.genreSetzen(ge, ['1', '4'], ' Urlaub '), 'Urlaub');
 A.deepEqual(ge.books.map(b => b.genre), ['Urlaub', 'Urlaub', 'Fantasy', 'Urlaub']);
 A.equal(L.genreSetzen(ge, ['4'], 'fantasy'), 'Fantasy');
 const w = (series, genre, title = '') => L.wesen([{ series, genre, title }]);
-A.deepEqual([w('Eragon', 'Jugendbuch'), w('Drachenreiter', ''), w('Der Herr der Ringe', 'Fantasy'), w('Workbook Torklar', 'Sachbuch'), w('', 'Fantasy', 'Drachenläufer')], ['drache', 'drache', 'ork', '', '']);
+A.deepEqual([w('Eragon', 'Jugendbuch'), w('Drachenreiter', ''), w('Der Herr der Ringe', 'Fantasy'), w('Workbook Torklar', 'Sachbuch'), w('', 'Fantasy', 'Drachenläufer')], ['Drache', 'Drache', 'Ork', '', '']);
 A.equal(w('Seawalkers', 'Fantasy'), 'fantasy');
 console.log('Logik in Ordnung');

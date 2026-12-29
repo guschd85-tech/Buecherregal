@@ -50,6 +50,7 @@ const L = {
     const a = L.norm(alt), n = L.norm(neu), ziel = a !== n && st.books.find(b => L.norm(b.series) === n), i = st.series[a] || {}, j = ziel && st.series[n] || {};
     for (const b of st.books) if ([a, n].includes(L.norm(b.series))) { b.series = neu; if (ziel) b.genre = ziel.genre; }
     if (a === n) return;
+    for (const p of ['1s ', '2s ']) if (st.deko?.[p + a]) { st.deko[p + n] ||= st.deko[p + a]; delete st.deko[p + a]; }
     const alias = [...(ziel ? j.alias || [ziel.series] : []), ...(i.alias || [alt])];
     delete st.series[a];
     st.series[n] = { ...i, ...j, total: ziel ? Math.max(i.total || 0, j.total || 0) : i.total, vols: { ...i.vols, ...j.vols }, alias: alias.filter((x, p) => alias.findIndex(y => L.norm(y) === L.norm(x)) === p) };
@@ -69,8 +70,8 @@ const L = {
     const r = buecher.find(b => b.series);
     if (!r) return '';
     const t = L.norm(buecher.map(b => [b.series, b.title].join(' ')).join(' '));
-    if (/drache|dragon|eragon|\bwyrm/.test(t)) return 'drache';
-    if (/\b(orks?|orcs?|goblins?|trolle?|hobbit|zwerge?|mittelerde|warcraft|herr der ringe)\b/.test(t)) return 'ork';
+    if (/drache|dragon|eragon|\bwyrm/.test(t)) return 'Drache';
+    if (/\b(orks?|orcs?|goblins?|trolle?|hobbit|zwerge?|mittelerde|warcraft|herr der ringe)\b/.test(t)) return 'Ork';
     return buecher.some(b => b.genre === 'Fantasy') ? 'fantasy' : '';
   },
 
@@ -213,14 +214,14 @@ const L = {
   // Alle Auswahlen von k Wörtern, Reihenfolge der Wichtigkeit bleibt
   auswahl(w, k) { return k === 0 ? [[]] : w.flatMap((x, i) => L.auswahl(w.slice(i + 1), k - 1).map(r => [x, ...r])); },
 
-  // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON} ----
-  flach: st => Object.fromEntries([...st.books.map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k).map(([k, i]) => ['s/' + k, JSON.stringify(i)])]),
+  // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON, 'd/<Dekoplatz>': JSON} ----
+  flach: st => Object.fromEntries([...st.books.map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
 
   // Meldung der Datenbank (Pfad und neuer Inhalt) in die flachen Einträge f übernehmen
   einspielen(f, pfad, daten) {
     const [g, k] = pfad.split('/').filter(Boolean), setze = (k, v) => { if (typeof v === 'string') f[k] = v; else delete f[k]; };
     if (k) return setze(g + '/' + k, daten);
-    for (const x of g ? [g] : ['b', 's']) {
+    for (const x of g ? [g] : ['b', 's', 'd']) {
       for (const y in f) if (y.startsWith(x + '/')) delete f[y];
       for (const [y, v] of Object.entries((g ? daten : daten?.[x]) || {})) setze(x + '/' + y, v);
     }
@@ -228,8 +229,8 @@ const L = {
 
   // Flache Einträge -> geprüftes Regal. Unlesbares wird übergangen.
   ausFlach(f) {
-    const d = { books: [], series: {} };
-    for (const [k, v] of Object.entries(f)) try { const o = JSON.parse(v); if (k[0] === 'b') d.books.push({ ...o, id: k.slice(2) }); else d.series[k.slice(2)] = o; } catch {}
+    const d = { books: [], series: {}, deko: {} };
+    for (const [k, v] of Object.entries(f)) try { const o = JSON.parse(v); if (k[0] === 'b') d.books.push({ ...o, id: k.slice(2) }); else d[k[0] === 's' ? 'series' : 'deko'][k.slice(2)] = o; } catch {}
     return L.pruefen(d);
   },
 
@@ -237,7 +238,7 @@ const L = {
   dazu(fern, mein) {
     const n = b => L.norm(b.title + ' ' + b.author);
     const neu = mein.books.filter(b => !fern.books.some(x => x.id === b.id || (b.isbn && x.isbn ? b.isbn === x.isbn : n(b) === n(x))));
-    return { books: [...fern.books, ...neu.map(b => ({ ...b, series: L.regalname(fern, b.series) }))], series: { ...mein.series, ...fern.series } };
+    return { books: [...fern.books, ...neu.map(b => ({ ...b, series: L.regalname(fern, b.series) }))], series: { ...mein.series, ...fern.series }, deko: { ...mein.deko, ...fern.deko } };
   },
 
   // Gesicherte oder geteilte Daten prüfen, bevor sie übernommen werden
@@ -252,6 +253,7 @@ const L = {
         vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}) }])),
         ...(+i.stand ? { stand: +i.stand } : {}), ...(liste(i.alias).length ? { alias: liste(i.alias).map(t).filter(Boolean) } : {}),
       }])),
+      deko: Object.fromEntries(paare(d.deko).filter(([k, n]) => /^[12][se] [a-z0-9 ]+$/.test(k) && /^[A-Z][a-z]+$/.test(t(n)))),
       ...(+d.stand ? { stand: +d.stand } : {}),
     };
   },
