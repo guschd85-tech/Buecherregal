@@ -106,4 +106,6 @@ A.deepEqual(wb.books[0].wertung, { k: { stil: 8, romantik: 7 }, text: 'gut' }); 
 A.deepEqual(wb.books.map(L.note), [8, 4, 0, 0]);   // C ist nicht gelesen
 const fi = f => wb.books.filter(b => L.passt(b, f)).map(b => b.title).join('');
 A.deepEqual([fi({}), fi({ note: 5 }), fi({ romantik: 7 }), fi({ stil: 8, note: 4 }), fi({ liest: true }), fi({ liest: true, romantik: 1 })], ['ABCD', 'A', 'A', 'AB', 'B', '']);
+const gc = 'x.europe-west1.firebasedatabase.app~' + 'a'.repeat(24);
+A.deepEqual(L.leute({ a: JSON.stringify({ name: ' Tom ', conf: gc }), b: JSON.stringify({ name: 'Ada', conf: gc + 'b' }), c: '{', d: JSON.stringify({ name: 'Böse', conf: 'evil.com~' + 'a'.repeat(24) }), e: JSON.stringify({ name: 5, conf: gc }), f: null }), [{ name: 'Ada', conf: gc + 'b' }, { name: 'Tom', conf: gc }]); A.deepEqual(L.leute(null), []);
 console.log('Logik in Ordnung');

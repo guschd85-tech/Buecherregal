@@ -7,7 +7,7 @@ try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 let art = localStorage.getItem(KEY + '-art') || 'genre', zeige = [], offen = new Set(), stopp = null, lauf = 0;
 
 // Gemeinsames Regal: conf = "Datenbank~geheimer Schlüssel", gemerkt = zuletzt gemerkte Einträge, ungesendet = eigene Änderungen, die noch nicht in der Datenbank sind
-const CONF = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)~[A-Za-z0-9_-]{20,64}$/;
+const CONF = L.CONF;
 let conf = localStorage.getItem(KEY + '-teilen') || '', gemerkt = L.flach(st), ungesendet = new Set(), fern = null, quelle = null, sendet = false;
 if (!CONF.test(conf)) conf = '';
 try { ungesendet = new Set(JSON.parse(localStorage.getItem(KEY + '-ungesendet'))); } catch {}
@@ -15,6 +15,10 @@ try { ungesendet = new Set(JSON.parse(localStorage.getItem(KEY + '-ungesendet'))
 // Regale von anderen, nur zum Ansehen: fremde = [{name, conf}], gast = das gerade gezeigte samt Inhalt (st, null solange es lädt). null = eigenes Regal
 let fremde = [], gast = null, gastQuelle = null;
 try { fremde = JSON.parse(localStorage.getItem(KEY + '-fremde')).filter(f => typeof f.name === 'string' && CONF.test(f.conf)); } catch {}
+// Gruppen = [{name, conf, leute: [{name, conf}]}], leute = zuletzt geladene Mitglieder. alle() = alle fremden Regale zur Auswahl
+let gruppen = [];
+try { gruppen = JSON.parse(localStorage.getItem(KEY + '-gruppen')).filter(g => typeof g.name === 'string' && CONF.test(g.conf) && Array.isArray(g.leute)); } catch {}
+const alle = () => [...new Map([...gruppen.flatMap(g => g.leute), ...fremde].filter(f => f.conf !== conf).map(f => [f.conf, f])).values()];
 const sicht = () => gast ? gast.st || { books: [], series: {}, deko: {} } : st;
 
 function merken() {
@@ -114,8 +118,9 @@ function zeichnen() {
   // Bei anderen zählt nur, was wirklich da ist
   if (gast) regale = regale.map(r => ({ ...r, plaetze: r.plaetze.filter(b => !b.fehlt) })).filter(r => r.plaetze.length);
   document.querySelector('h1').textContent = gast ? `Bücher von ${gast.name}` : 'Meine Bibliothek';
-  $('wessen').hidden = !fremde.length;
-  $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...fremde].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
+  const andere = alle();
+  $('wessen').hidden = !andere.length;
+  $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...andere].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
   $('plus').hidden = !!gast;
   zeige = [];
   const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.fehlt ? ', fehlt' : '') + (b.fehlt || gast ? '' : b.gelesen ? ', gelesen' : ', ungelesen') + (b.liest ? gast ? ', wird gerade gelesen' : ', lese ich gerade' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b, b.gelesen && !gast)}</button>`; };
@@ -357,7 +362,7 @@ document.addEventListener('input', ev => {
 const datum = b => b.seit ? `<br><span class="leise">seit ${b.seit.split('-').reverse().join('.')}</span>` : '';
 function verleihen(b) {
   jetzt = b;
-  const namen = [...new Map([...fremde.map(f => f.name), ...st.books.map(x => x.an)].filter(Boolean).map(n => [L.norm(n), n])).values()].sort((x, y) => x.localeCompare(y, 'de'));
+  const namen = [...new Map([...alle().map(f => f.name), ...st.books.map(x => x.an)].filter(Boolean).map(n => [L.norm(n), n])).values()].sort((x, y) => x.localeCompare(y, 'de'));
   blatt('Verleihen an …', `<p><b>${e(b.title)}</b></p><div class="chips">${namen.map(n => `<button type="button" data-an="${e(n)}">${e(n)}</button>`).join('')}</div>
   <form data-form="leih"><label>${namen.length ? 'Jemand anderes' : 'Name'}<input name="an" required maxlength="30" autocomplete="off"></label><p id="meldung" role="status"></p><button class="knopf voll">Verleihen</button></form>`);
 }
@@ -577,10 +582,60 @@ function aufnehmen(name, c) {
   blatt(`Regal von ${f.name}`, `<p>Oben kannst du jetzt jederzeit zwischen „Mein Regal“ und „${e(f.name)}“ wechseln. Die Bücher bleiben getrennt.</p><p>Soll ${e(f.name)} auch deine Bücher sehen? Dann schicke deinen Link zurück.</p>
   <button class="knopf voll" data-tu="teilen">Mein Regal zeigen</button><button class="knopf" data-tu="zu">Später</button>`);
 }
-// Nimmt beide Arten von Links: "ansehen~Name~Regal" und "Regal" (gemeinsam führen)
+// ---- Gruppe: liegt wie ein Regal unter einem geheimen Schlüssel, enthält aber nur Namen und Regal der Mitglieder ----
+// Führen mehrere ein Regal gemeinsam, sind sie zusammen ein Mitglied. Wer den Link hat, kann beitreten und Einträge entfernen.
+const gruppenMerken = () => localStorage.setItem(KEY + '-gruppen', JSON.stringify(gruppen));
+const eintrag = c => 'g/' + c.split('~')[1];
+async function gruppeLaden(g) {
+  const r = await fetch(adresse(g.conf)), d = await r.json();
+  if (!r.ok || !d) throw Error('Gruppe ' + r.status);
+  const neu = L.leute(d.g), anders = JSON.stringify(neu) !== JSON.stringify(g.leute);
+  g.leute = neu;
+  if (anders && gruppen.includes(g)) { gruppenMerken(); zeichnen(); }
+}
+const gruppenLaden = () => gruppen.forEach(g => gruppeLaden(g).catch(() => {}));   // ohne Internet bleibt die gemerkte Liste
+// g = Gruppe zum Beitreten. Ohne geteiltes Regal wird das eigene dafür in der Datenbank der Gruppe abgelegt.
+async function gruppeBeitreten(g, name) {
+  sag('Einen Moment …');
+  try {
+    if (!conf) { const [c, da] = await hochladen(g.conf.split('~')[0]); koppeln(c); gemerkt = da; speichern(); }
+    await schreiben(g.conf, { [eintrag(conf)]: JSON.stringify({ name, conf }) });
+    localStorage.setItem(KEY + '-name', name);
+    const da = gruppen.find(x => x.conf === g.conf); g = da || g;
+    if (!da) gruppen.push(g);
+    gruppenMerken(); await gruppeLaden(g);
+    gruppeZeigen(g, 'Du bist dabei.');
+  } catch { sag('Das hat nicht geklappt. Prüfe dein Internet und versuche es noch einmal.'); }
+}
+function gruppeFragen(name, c) {
+  adresszeile();
+  const g = gruppen.find(x => x.conf === c);
+  if (g) { gruppenLaden(); return gruppeZeigen(g); }
+  blatt(`Gruppe „${name}“`, `<p>Alle in der Gruppe sehen gegenseitig ihre Bücher, Bewertungen, Notizen und was sie gerade lesen. Jeder ändert nur das eigene Regal.</p>
+  ${navigator.standalone === false ? '<p><b>iPhone:</b> Nutzt du die App über das Symbol auf dem Home-Bildschirm? Dann tritt nicht hier bei. Kopiere den Link, öffne die App über das Symbol und füge ihn unter ⋮, „Teilen“ ein.</p>' : ''}
+  ${conf ? '' : '<p>Dein Regal wird dafür in der Datenbank gespeichert, die diese Gruppe nutzt.</p>'}
+  <form data-form="beitreten" data-gruppe="${e(name)}" data-conf="${e(c)}"><label>Dein Name, wie ihn die anderen sehen<input name="name" value="${e(localStorage.getItem(KEY + '-name') || '')}" required maxlength="30" autocomplete="given-name"></label><p id="meldung" role="status"></p><button class="knopf voll">Beitreten</button></form>`);
+}
+let gruppeJetzt = null;
+function gruppeZeigen(g, meldung = '') {
+  gruppeJetzt = g;
+  blatt(g.name, `<p id="meldung" role="status">${e(meldung)}</p><p>Wer diesen Link öffnet und beitritt, sieht euch alle, und ihr seht die neue Person. Schicke ihn nur Leuten, denen du vertraust.</p>
+  <button class="knopf voll" data-tu="gruppenLink">Link zur Gruppe teilen</button>
+  <h3>Mitglieder</h3>${g.leute.map(f => `<div class="zeile fremd"><span>${e(f.name)}${f.conf === conf ? ' (du)' : ''}</span>${f.conf === conf ? '' : `<button class="knopf weg" data-mitglied="${e(f.conf)}">Entfernen</button>`}</div>`).join('')}
+  <button class="knopf weg" data-tu="gruppeVerlassen">Gruppe verlassen</button>`);
+}
+async function mitgliedWeg(g, c) {
+  try { await schreiben(g.conf, { [eintrag(c)]: null }); } catch { melden('Das hat nicht geklappt. Prüfe dein Internet.'); return false; }
+  g.leute = g.leute.filter(f => f.conf !== c);
+  if (c === conf) gruppen = gruppen.filter(x => x !== g);
+  gruppenMerken();
+  if (gast && !alle().some(f => f.conf === gast.conf)) regalZeigen(); else zeichnen();
+  return true;
+}
+// Nimmt alle Arten von Links: "gruppe~Name~Gruppe", "ansehen~Name~Regal" und "Regal" (gemeinsam führen)
 async function linkOeffnen(text) {
-  const t = text.trim().split('#').pop(), m = t.match(/^ansehen~([^~]*)~(.+)$/);
-  if (m && CONF.test(m[2])) { let n = ''; try { n = decodeURIComponent(m[1]); } catch {} aufnehmen(n, m[2]); return true; }
+  const t = text.trim().split('#').pop(), m = t.match(/^(ansehen|gruppe)~([^~]*)~(.+)$/);
+  if (m && CONF.test(m[3])) { let n = ''; try { n = decodeURIComponent(m[2]); } catch {} if (m[1] === 'gruppe') gruppeFragen(n.trim().slice(0, 30) || 'Lesegruppe', m[3]); else aufnehmen(n, m[3]); return true; }
   if (!CONF.test(t)) return false;
   if ($('d').open) $('d').close();
   await beitreten(t);
@@ -594,12 +649,14 @@ function koppeln(c) {
   merken(); adresszeile();
   if (c) hoeren(); else { quelle?.close(); quelle = null; }
 }
+const schluessel = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
+async function hochladen(host) { const c = host + '~' + schluessel(), da = L.flach(st); await schreiben(c, da); return [c, da]; }
 async function verbinden(text) {
   const host = text.toLowerCase().match(/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)/)?.[0];
   if (!host) return sag('Das ist keine Datenbank-Adresse. Sie endet auf firebasedatabase.app oder firebaseio.com.');
-  const c = host + '~' + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_'), da = L.flach(st), n = lauf;
+  const n = lauf; let c, da;
   sag('Verbinde …');
-  try { await schreiben(c, da); } catch { return sag('Keine Verbindung. Prüfe die Adresse, die Regeln der Datenbank und dein Internet.'); }
+  try { [c, da] = await hochladen(host); } catch { return sag('Keine Verbindung. Prüfe die Adresse, die Regeln der Datenbank und dein Internet.'); }
   if (n !== lauf) return;
   koppeln(c); gemerkt = da; speichern(); teilen('Verbunden. Jetzt kannst du den Link schicken.');
 }
@@ -607,6 +664,7 @@ async function beitreten(c) {
   if (!CONF.test(c) || c === conf) return;
   if ((conf || st.books.length) && !confirm(conf ? 'Zu diesem anderen gemeinsamen Regal wechseln?' : `Dem gemeinsamen Regal beitreten? Deine ${st.books.length} Bücher kommen mit dazu.`)) return adresszeile();
   try {
+    if (conf && gruppen.length) { alert('Verlasse zuerst deine Gruppen, dann kannst du das Regal wechseln.'); return adresszeile(); }
     await senden();
     if (ungesendet.size) throw Error('Ungesendete Änderungen');
     const r = await fetch(adresse(c)), daten = await r.json(), f = {};
@@ -636,8 +694,11 @@ async function verschicken(title, anhang) {
 }
 function teilen(meldung = '') {
   // Die Datenbank eines Regals vorschlagen, das man ansieht: Beide können dieselbe benutzen
-  const bekannt = (fremde[0]?.conf || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
-  blatt('Teilen', (conf ? `<h3>Mein Regal zeigen</h3><p>Zum Beispiel für Nachbarn: Sie können zwischen deinem und ihrem Regal wechseln. Die Bücher bleiben getrennt, ändern können sie in der App nichts. Sie sehen auch deine Bewertungen, Notizen und was du gerade liest.</p>
+  const bekannt = (alle()[0]?.conf || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
+  blatt('Teilen', (conf ? `<h3>Gruppe</h3><p>Ein Link für alle: Wer beitritt, sieht die Regale der ganzen Gruppe.</p>
+  ${gruppen.map((g, i) => `<button class="knopf voll" data-gruppe="${i}">${e(g.name)} (${g.leute.length})</button>`).join('')}
+  <details${gruppen.length ? '' : ' open'}><summary>Neue Gruppe</summary><form data-form="gruppe"><label>Name der Gruppe<input name="gruppe" required maxlength="30" autocomplete="off"></label><label>Dein Name, wie ihn die anderen sehen<input name="name" value="${e(localStorage.getItem(KEY + '-name') || '')}" required maxlength="30" autocomplete="given-name"></label><button class="knopf">Gruppe anlegen</button></form></details>
+  <h3>Mein Regal einzeln zeigen</h3><p>Zum Beispiel für Nachbarn: Sie können zwischen deinem und ihrem Regal wechseln. Die Bücher bleiben getrennt, ändern können sie in der App nichts. Sie sehen auch deine Bewertungen, Notizen und was du gerade liest.</p>
   <form data-form="zeigen"><label>Dein Name, wie er dort erscheint<input name="name" value="${e(localStorage.getItem(KEY + '-name') || '')}" required maxlength="30" autocomplete="given-name"></label><button class="knopf voll">Link zum Ansehen teilen</button></form>
   <p id="meldung" role="status">${e(meldung || (ungesendet.size ? 'Einige Änderungen sind noch nicht übertragen. Das passiert, sobald du Internet hast.' : ''))}</p>
   <h3>Regal gemeinsam führen</h3><p>Zum Beispiel in der Familie: Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
@@ -857,8 +918,14 @@ const TU = {
   link: () => verschicken('Unser Bücherregal', '#' + conf),
   app: () => verschicken('Bücherregal', ''),
   async regeln() { try { await navigator.clipboard.writeText(REGELN); melden('Code kopiert.'); } catch { getSelection().selectAllChildren(document.querySelector('#blatt pre')); } },
-  loesen() {
-    if (!confirm('Verbindung auf diesem Gerät lösen? Eine Kopie des Regals bleibt hier.')) return;
+  gruppenLink: () => verschicken(gruppeJetzt.name, `#gruppe~${encodeURIComponent(gruppeJetzt.name).replace(/~/g, '')}~${gruppeJetzt.conf}`),
+  async gruppeVerlassen() {
+    const g = gruppeJetzt;
+    if (confirm(`„${g.name}“ verlassen? Die anderen sehen dein Regal dann nicht mehr in ihrer Auswahl.`) && await mitgliedWeg(g, conf)) { $('d').close(); melden('Du hast die Gruppe verlassen.'); }
+  },
+  async loesen() {
+    if (!confirm(`Verbindung auf diesem Gerät lösen? Eine Kopie des Regals bleibt hier.${gruppen.length ? ' Du verlässt damit auch deine Gruppen.' : ''}`)) return;
+    for (const g of [...gruppen]) if (!await mitgliedWeg(g, conf)) return;
     koppeln(''); $('d').close(); melden('Verbindung gelöst.');
   },
   async reihen() {
@@ -878,7 +945,12 @@ document.addEventListener('click', ev => {
   else if (d.stelle) { if (d.stelle === 'auto') delete st.deko[dekoPlatz]; else st.deko[dekoPlatz] = d.stelle; speichern(); $('d').close(); }
   else if (d.an) leihen(jetzt.id, d.an);
   else if (d.leih) detail(sicht().books.find(b => b.id === d.leih));
-  else if (d.regal) regalZeigen(fremde[d.regal - 1]);
+  else if (d.regal) regalZeigen(alle()[d.regal - 1]);
+  else if (d.gruppe) { const g = gruppen[d.gruppe]; gruppeZeigen(g); gruppeLaden(g).then(() => gruppeJetzt === g && document.querySelector('[data-tu=gruppenLink]') && gruppeZeigen(g)).catch(() => {}); }
+  else if (d.mitglied) {
+    const g = gruppeJetzt, f = g.leute.find(x => x.conf === d.mitglied);
+    if (f && confirm(`${f.name} für alle aus der Gruppe entfernen?`)) mitgliedWeg(g, f.conf).then(ok => ok && gruppeZeigen(g));
+  }
   else if (d.fremdweg) {
     const f = fremde[d.fremdweg];
     if (!confirm(`Das Regal von ${f.name} auf diesem Gerät nicht mehr anzeigen?`)) return;
@@ -942,6 +1014,12 @@ document.addEventListener('submit', ev => {
     localStorage.setItem(KEY + '-name', name);
     return verschicken(`Bücher von ${name}`, `#ansehen~${encodeURIComponent(name).replace(/~/g, '')}~${conf}`);
   }
+  if (['gruppe', 'beitreten'].includes(ev.target.dataset.form)) {
+    const f = new FormData(ev.target), name = f.get('name').trim(), d = ev.target.dataset, gruppe = (d.gruppe || f.get('gruppe')).trim();
+    if (!name || !gruppe) return melden('Fülle beide Namen aus.');
+    ev.target.querySelector('.knopf').disabled = true;   // kein doppeltes Anlegen
+    return gruppeBeitreten({ name: gruppe, conf: d.conf || `${conf.split('~')[0]}~${schluessel()}`, leute: [] }, name).finally(() => ev.target.querySelector('.knopf').disabled = false);
+  }
   if (ev.target.dataset.form === 'fremd') {
     const feld = ev.target.elements.link;
     return linkOeffnen(feld.value).then(ok => {
@@ -977,7 +1055,7 @@ const UEBER = [
   ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
   ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Menü ⋮, dann „Nach neuen Bänden suchen“.</li></ul>`],
   ['Deko', `<p>Auf freien Plätzen stehen Pflanzen, Lampen und mehr. Zu manchen Reihen gibt es passende Stücke, zum Beispiel einen goldenen Babydrachen. Tippe die Deko an, um sie auszutauschen.</p>`],
-  ['Teilen und sichern', `<p>Unter Menü ⋮, dann „Teilen“ kannst du anderen dein Regal zeigen, ein Regal gemeinsam führen oder nur die App weitergeben.</p><p>Wer dein Regal sieht, sieht auch deine Bewertungen und Notizen und was du gerade liest.</p>
+  ['Teilen und sichern', `<p>Unter Menü ⋮, dann „Teilen“ kannst du anderen dein Regal zeigen, ein Regal gemeinsam führen oder nur die App weitergeben.</p><p><b>Gruppe:</b> Lege unter „Teilen“ eine Gruppe an und schicke allen denselben Link. Wer beitritt, sieht alle Regale der Gruppe und wird von allen gesehen. Oben wechselst du zwischen den Personen. Auf dem iPhone fügst du den Link in der App unter „Teilen“ ein.</p><p>Wer dein Regal sieht, sieht auch deine Bewertungen und Notizen und was du gerade liest.</p>
   <p>„Sicherung speichern“ legt dein Regal als Datei ab. „Sicherung laden“ holt es zurück und ersetzt dabei das aktuelle Regal.</p>`],
 ];
 $('menue').onclick = () => blatt('Einstellungen', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
@@ -996,6 +1074,7 @@ if (!st.stand) {
 linkOeffnen(location.hash).then(() => { if (conf && !quelle) { if (!location.hash) adresszeile(); hoeren(); } });
 addEventListener('hashchange', () => location.reload());   // Link geöffnet, während die App schon läuft
 addEventListener('resize', () => { deko(); document.querySelectorAll('img.schnitt').forEach(schneiden); });
-addEventListener('online', senden);
-document.addEventListener('visibilitychange', () => { if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } if (gastQuelle?.readyState === 2 && !document.hidden) regalZeigen(gast); });
+gruppenLaden();
+addEventListener('online', () => { senden(); gruppenLaden(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) gruppenLaden(); if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } if (gastQuelle?.readyState === 2 && !document.hidden) regalZeigen(gast); });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

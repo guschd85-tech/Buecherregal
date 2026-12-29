@@ -288,6 +288,11 @@ const L = {
     return L.pruefen(d);
   },
 
+  // conf = "Datenbank~geheimer Schlüssel"
+  CONF: /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)~[A-Za-z0-9_-]{20,64}$/,
+  // Mitglieder einer Gruppe aus der Datenbank: {<Schlüssel des Regals>: JSON {name, conf}}. Unlesbares wird übergangen.
+  leute: g => Object.values(g && typeof g === 'object' ? g : {}).flatMap(v => { try { const { name, conf } = JSON.parse(v); return typeof name === 'string' && name.trim() && L.CONF.test(conf) ? [{ name: name.trim().slice(0, 30), conf }] : []; } catch { return []; } }).sort((a, b) => a.name.localeCompare(b.name, 'de')),
+
   // Eigenes Regal beim Beitritt dazustellen, ohne doppelte Bücher
   dazu(fern, mein) {
     const n = b => L.norm(b.title + ' ' + b.author);
