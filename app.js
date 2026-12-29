@@ -119,7 +119,7 @@ function zeichnen() {
   let regale = L.regale(st, art, $('suche').value);
   // Bei anderen zählt nur, was wirklich da ist
   if (gast) regale = regale.map(r => ({ ...r, plaetze: r.plaetze.filter(b => !b.fehlt) })).filter(r => r.plaetze.length);
-  document.querySelector('h1').textContent = gast ? `Bücher von ${gast.name}` : 'Mein Bücherregal';
+  document.querySelector('h1').textContent = gast ? `Bücher von ${gast.name}` : 'Meine Bibliothek';
   $('wessen').hidden = !fremde.length;
   $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...fremde].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
   $('plus').hidden = !!gast;
