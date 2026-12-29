@@ -65,13 +65,18 @@ const L = {
     return g;
   },
 
-  // Drache oder Ork als Deko: nach Stichwörtern. Bei anderen Fantasy-Reihen 'fantasy', dort wechselt die Anzeige ab.
+  // Deko passend zur Reihe: erst bekannte Reihen, dann Drache oder Ork nach Stichwörtern. Bei anderen Fantasy-Reihen 'fantasy', dort wechselt die Anzeige ab.
   wesen(buecher) {
     const r = buecher.find(b => b.series);
     if (!r) return '';
     const t = L.norm(buecher.map(b => [b.series, b.title].join(' ')).join(' '));
+    for (const [n, r] of [
+      ['Golddrache', /flammengekusst|fourth wing|iron flame|onyx storm|empyrean/], ['Eule', /harry potter/], ['Ring', /herr der ringe|lord of the rings|mittelerde|silmarillion/],
+      ['Thron', /lied von eis und feuer|game of thrones|song of ice and fire/], ['Bogen', /tribute von panem|hunger games/], ['Rose', /reich der sieben hofe|court of thorns/],
+      ['Apfel', /\bbis ?s (zum|zur)\b|\bbella und edward\b|\btwilight\b/], ['Katze', /dungeon crawler carl/],
+    ]) if (r.test(t)) return n;
     if (/drache|dragon|eragon|\bwyrm/.test(t)) return 'Drache';
-    if (/\b(orks?|orcs?|goblins?|trolle?|hobbit|zwerge?|mittelerde|warcraft|herr der ringe)\b/.test(t)) return 'Ork';
+    if (/\b(orks?|orcs?|goblins?|trolle?|hobbit|zwerge?|warcraft)\b/.test(t)) return 'Ork';
     return buecher.some(b => b.genre === 'Fantasy') ? 'fantasy' : '';
   },
 

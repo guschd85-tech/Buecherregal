@@ -13,10 +13,10 @@
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
-:root{--wand:#1d3b38;--wand2:#16302d;--holz:#c7955b;--holz2:#8f6233;--papier:#f6f3ea;--tinte:#1f2a28;--grau:#5b6864;--linie:#d5d0c0;--akzent:#a63a24;--h:138px;--brett:14px;--fuge:18px;color-scheme:light}
+:root{--wand:#1d3b38;--wand2:#16302d;--holz:#c7955b;--holz2:#8f6233;--papier:#f6f3ea;--tinte:#1f2a28;--grau:#5b6864;--linie:#d5d0c0;--akzent:#a63a24;--h:138px;--brett:20px;--fuge:18px;--buchfuss:calc(var(--h) + var(--fuge));color-scheme:light}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--wand);color:var(--papier);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 0 calc(100px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(120% 520px at 50% 0,#2b524d,transparent) no-repeat var(--wand);color:var(--papier);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 0 calc(100px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid #ffd27d;outline-offset:2px}
@@ -27,10 +27,10 @@ h1{font:600 24px/1.15 Georgia,"Times New Roman",serif;margin:0;flex:1}
 #zahl{margin:2px 0 12px;color:#c3d2ce;font-size:15px}
 .rund{width:40px;height:40px;border:0;border-radius:50%;background:var(--wand2);display:grid;place-items:center}
 .filter{display:flex;gap:10px;flex-wrap:wrap}
-.filter input{flex:1 1 170px;min-width:0;height:40px;border:0;border-radius:8px;padding:0 14px;background:var(--papier);color:var(--tinte)}
-.wahl{display:flex;background:var(--wand2);border-radius:8px;padding:3px}
+.filter input{box-shadow:inset 0 2px 5px #0004,0 1px 0 #fff2;flex:1 1 170px;min-width:0;height:40px;border:0;border-radius:8px;padding:0 14px;background:var(--papier);color:var(--tinte)}
+.wahl{box-shadow:inset 0 2px 5px #0006,0 1px 0 #fff2;display:flex;background:var(--wand2);border-radius:8px;padding:3px}
 .wahl button{border:0;background:none;height:34px;padding:0 14px;font-size:15px;border-radius:6px}
-.wahl [aria-pressed=true]{background:var(--papier);color:var(--tinte)}
+.wahl [aria-pressed=true]{box-shadow:0 1px 3px #0007;background:var(--papier);color:var(--tinte)}
 
 #wessen{display:flex;gap:6px;overflow-x:auto;margin:8px -16px 6px;padding:2px 16px}
 #wessen button{flex:none;height:36px;padding:0 15px;border:1px solid #b9cac580;border-radius:18px;background:none;font-size:15px}
@@ -39,20 +39,36 @@ h1{font:600 24px/1.15 Georgia,"Times New Roman",serif;margin:0;flex:1}
 
 /* Regal: jede Rasterzeile bekommt ihr eigenes Brett */
 section{margin:20px 0 0}
+section+section{margin-top:32px}
 section h2{font:600 17px/1.2 Georgia,serif;margin:0 0 6px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 section h2 small{font:14px system-ui,sans-serif;color:#c3d2ce;white-space:nowrap}
-.regal{--zeile:calc(var(--h) + var(--brett) + var(--fuge));display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:var(--zeile);column-gap:10px;padding:0 12px;border-radius:4px;
-background:repeating-linear-gradient(transparent 0 calc(var(--h) + var(--fuge) - 10px),#0004 calc(var(--h) + var(--fuge)),var(--holz) calc(var(--h) + var(--fuge)) calc(var(--h) + var(--fuge) + 9px),var(--holz2) calc(var(--h) + var(--fuge) + 9px) var(--zeile)),var(--wand2)}
+/* Schrank: Rückwand mit Schlagschatten der Bretter, Brett mit Oberseite (darauf stehen die Bücher) und Vorderkante, Seitenwände als Rahmen */
+.regal{position:relative;margin-top:60px}
+/* Geschnitzte Bekrönung: Schnörkel in der Mitte, Knäufe an den Ecken, darunter ein Eierstab */
+.regal::before{content:"";position:absolute;bottom:calc(100% + 6px);left:-9px;right:-9px;height:60px;pointer-events:none;background:url(deko/Krone.webp) 50% 0/250px 50px no-repeat,url(deko/Knauf.webp) 2px 14px/22px 36px no-repeat,url(deko/Knauf.webp) calc(100% - 2px) 14px/22px 36px no-repeat,url(deko/Leiste.webp) 50% 100%/16px 12px repeat-x;filter:drop-shadow(0 2px 2px #0007)}
+.regal{--zeile:calc(var(--buchfuss) + var(--brett));display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));grid-auto-rows:var(--zeile);column-gap:10px;padding:0 7px;border:solid #8a5d33;border-width:7px 5px 0;border-radius:5px 5px 3px 3px;box-shadow:0 10px 18px -6px #0009,0 1px 0 #e0b27c inset;
+background:linear-gradient(90deg,#0008,transparent 16px calc(100% - 16px),#0008),
+linear-gradient(#0009,#0003 14px,transparent 34px calc(var(--buchfuss) - 34px),#0004 calc(var(--buchfuss) - 7px),#ffe2b559 calc(var(--buchfuss) - 7px),#ffe2b526 calc(var(--buchfuss) + 4px),#fff6 calc(var(--buchfuss) + 4px) calc(var(--buchfuss) + 5px),transparent calc(var(--buchfuss) + 5px),#0005 calc(100% - 1px),#000a) 0 0/100% var(--zeile),
+linear-gradient(var(--wand2) calc(var(--buchfuss) - 7px),transparent 0) 0 0/100% var(--zeile),
+url(deko/Holz.webp) 0 0/320px 24px,var(--holz)}
 .buch{border:0;padding:0;background:none;height:calc(var(--h) + var(--fuge));display:flex;align-items:flex-end;justify-content:center;position:relative;min-width:0}
 .neu{grid-column-start:1}
 .deko{height:calc(var(--h) + var(--fuge));display:flex;align-items:flex-end;justify-content:center;border:0;padding:0;background:none;min-width:0}
 .dekowahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin-top:14px}
 .dekowahl button{border:2px solid transparent;border-radius:9px;padding:8px 2px 5px;background:var(--wand2);color:var(--papier);font-size:13px}
-.dekowahl svg{display:block;width:48px;margin:0 auto 5px}
+.dekowahl img{display:block;width:100%;height:84px;object-fit:contain;object-position:bottom;margin:0 auto 5px}
 .dekowahl [aria-pressed=true]{border-color:var(--holz)}
-.deko svg{display:block;width:66px;max-width:100%;filter:drop-shadow(0 2px 2px #0005)}
+.deko img{display:block;width:72px;max-width:100%;height:auto;position:relative}
+.deko{position:relative;z-index:1}
+.deko .Efeu,.deko .Perlen{margin-bottom:-50px}
+.deko .Ampel{align-self:flex-start}
+.deko:has(.Ampel)::before{display:none}
+.deko::before,.buch::before{content:"";position:absolute;bottom:-4px;left:50%;width:76%;max-width:74px;height:9px;transform:translateX(-46%);background:radial-gradient(closest-side,#000b,transparent)}   /* Schatten auf dem Brett */
+.fehlt::before{display:none}
 .deckel{position:relative;display:block;max-width:100%;height:122px;width:84px;border-radius:2px 4px 4px 2px;overflow:hidden;background:var(--c);color:#fff;box-shadow:0 2px 5px #0007;text-align:left}
-.deckel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0003 0,#fff3 4%,#0002 7%,transparent 10%)}
+/* Buch als Körper: oben und rechts schauen Seiten und Rückdeckel hervor */
+.buch:not(.fehlt) .deckel{max-width:calc(100% - 4px);margin-right:4px;box-shadow:1px -1px 0 #efe7d3,2px -2px 0 #cfc4a9,3px -3px 0 #efe7d3,4px -4px 0 color-mix(in srgb,var(--c) 70%,#000),9px 1px 9px 1px #0009}
+.deckel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0004 0,#fff5 3.5%,#0003 7%,#fff1 9%,transparent 12%),linear-gradient(115deg,#ffffff2e,transparent 38%,transparent 62%,#0003)}
 .deckel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
 .deckel img.da{opacity:1}
 .deckel img.schnitt{object-fit:fill;transform-origin:0 0}
@@ -78,7 +94,7 @@ section h2>span{overflow-wrap:anywhere}
 .mehr strong{display:block;font:600 30px/1.1 Georgia,serif}
 .leer{padding:36px 20px;text-align:center;max-width:36em;margin:auto}
 .leer h2{font:600 22px Georgia,serif;margin:0 0 8px}
-#plus{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));height:46px;padding:0 22px;border:0;border-radius:23px;background:var(--papier);color:var(--tinte);font-weight:600;font-size:15px;box-shadow:0 4px 16px #0008}
+#plus{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));height:46px;padding:0 22px;border:0;border-radius:23px;background:var(--papier);color:var(--tinte);font-weight:600;font-size:15px;box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 #0001,0 2px 3px #0005,0 8px 20px #0009}
 
 dialog{border:0;padding:0;background:var(--papier);color:var(--tinte);width:min(560px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;border-radius:16px 16px 0 0;overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:#0009}
