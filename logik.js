@@ -91,7 +91,7 @@ const L = {
   },
 
   // Regalbretter: [{name, plaetze}], sortiert nach Genre oder Reihe, darin erst Reihen, dann Einzelbände, jeweils nach Autor
-  regale(st, art = 'genre', suche = '') {
+  regale(st, art = 'genre', suche = '', passt = null) {
     const gruppen = new Map();
     for (const b of st.books) {
       const k = b.series ? 'r:' + L.norm(b.series) : 'b:' + b.id;
@@ -103,6 +103,7 @@ const L = {
     for (const b of sortiert) {
       let p = b.series ? L.plaetze(b.series, st.books, st.series[L.norm(b.series)]) : [b];
       if (q) p = p.filter(x => L.norm([x.title, x.author, x.series, x.isbn, x.an].join(' ')).includes(q));
+      if (passt) p = p.filter(passt);
       if (!p.length) continue;
       const brett = art === 'reihe' ? b.series || 'Einzelbände' : b.genre || 'Ohne Genre';
       bretter.set(brett, [...(bretter.get(brett) || []), ...p]);
@@ -245,6 +246,28 @@ const L = {
   // Alle Auswahlen von k Wörtern, Reihenfolge der Wichtigkeit bleibt
   auswahl(w, k) { return k === 0 ? [[]] : w.flatMap((x, i) => L.auswahl(w.slice(i + 1), k - 1).map(r => [x, ...r])); },
 
+  // ---- Bewertung: wertung = {k: {Kriterium: 1..10}, note: 1..10 nur wenn von Hand gesetzt, text}. Was fehlt, ist nicht bewertet. ----
+  KRITERIEN: { stil: 'Schreibstil', lesbar: 'Lesbarkeit', figuren: 'Charaktere', handlung: 'Handlung', spannung: 'Spannung', welt: 'Worldbuilding', humor: 'Humor', tempo: 'Tempo', gefuehl: 'Emotionalität', spice: 'Spice', romantik: 'Romantik' },
+  EIGENSCHAFTEN: ['spice', 'romantik'],   // beschreiben nur, zählen nicht zur Note
+
+  // Vorschlag für die Gesamtnote: gerundeter Durchschnitt der bewerteten Kriterien, 0 = nichts bewertet
+  vorschlag(k = {}) {
+    const w = Object.keys(k).filter(n => !L.EIGENSCHAFTEN.includes(n)).map(n => k[n]);
+    return w.length ? Math.round(w.reduce((a, b) => a + b) / w.length) : 0;
+  },
+  // Bewertung prüfen, undefined wenn nichts drinsteht
+  wertung(w) {
+    if (!w || typeof w !== 'object') return;
+    const ok = n => Number.isInteger(n) && n >= 1 && n <= 10, k = {};
+    for (const n in L.KRITERIEN) if (ok(w.k?.[n])) k[n] = w.k[n];
+    const text = typeof w.text === 'string' ? w.text.trim().slice(0, 2000) : '';
+    return ok(w.note) || Object.keys(k).length || text ? { k, ...(ok(w.note) ? { note: w.note } : {}), ...(text ? { text } : {}) } : undefined;
+  },
+  note: b => b.gelesen && b.wertung ? b.wertung.note || L.vorschlag(b.wertung.k) : 0,
+
+  // Filter f = {liest: true, note: Mindestnote, <Kriterium>: Mindestwert}. Alles Gesetzte muss zutreffen, nur gelesene Bücher haben Werte.
+  passt: (b, f) => !b.fehlt && Object.entries(f).every(([n, min]) => n === 'liest' ? b.liest : (n === 'note' ? L.note(b) : b.gelesen && b.wertung?.k[n] || 0) >= min),
+
   // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON, 'd/<Dekoplatz>': JSON} ----
   flach: st => Object.fromEntries([...st.books.map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
 
@@ -279,7 +302,7 @@ const L = {
     const t = v => typeof v === 'string' ? v : '', dnb = v => /^https:\/\/services\.dnb\.de\//.test(t(v)) ? v : '', liste = v => Array.isArray(v) ? v : [], paare = o => Object.entries(o && typeof o === 'object' ? o : {});
     return {
       books: d.books.filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
-        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) })),
+        series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) })),
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
         total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
         vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}), ...schnitt(v.schnitt) }])),

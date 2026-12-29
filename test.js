@@ -99,4 +99,11 @@ A.deepEqual(alle(/localStorage\.(?:get|set|remove)Item\(([^,)]*)/g).filter(k => 
 A(code.includes("const KEY = 'buecherregal';"));
 A.deepEqual(alle(/(?:caches\??\.open|speicher|kopie)\(('[^']*')/g).filter(n => !["'buecherregal'", "'cover'", "'gaeste'"].includes(n)), []);
 A(!/localStorage\.(clear|key)|localStorage\[|caches\??\.(keys|delete)|['"`]ek[-'"`]/.test(code));
+// Bewertung: Vorschlag ohne Spice und Romantik, eigene Note gewinnt, Ungültiges fällt weg, Filter kombinierbar
+A.equal(L.vorschlag({ stil: 8, humor: 5, spice: 10, romantik: 1 }), 7); A.equal(L.vorschlag({ spice: 9 }), 0);
+const wb = L.pruefen({ books: [{ id: 'a', title: 'A', gelesen: true, wertung: { k: { stil: 8, spice: 11, x: 3, romantik: 7 }, note: 3.5, text: ' gut ' } }, { id: 'b', title: 'B', gelesen: true, liest: true, wertung: { k: { stil: 8 }, note: 4 } }, { id: 'c', title: 'C', liest: 1, wertung: { k: { romantik: 9 } } }, { id: 'd', title: 'D', wertung: { k: [], note: 0 } }] });
+A.deepEqual(wb.books[0].wertung, { k: { stil: 8, romantik: 7 }, text: 'gut' }); A.equal('wertung' in wb.books[3], false); A.deepEqual(L.ausFlach(L.flach(wb)), wb);
+A.deepEqual(wb.books.map(L.note), [8, 4, 0, 0]);   // C ist nicht gelesen
+const fi = f => wb.books.filter(b => L.passt(b, f)).map(b => b.title).join('');
+A.deepEqual([fi({}), fi({ note: 5 }), fi({ romantik: 7 }), fi({ stil: 8, note: 4 }), fi({ liest: true }), fi({ liest: true, romantik: 1 })], ['ABCD', 'A', 'A', 'AB', 'B', '']);
 console.log('Logik in Ordnung');

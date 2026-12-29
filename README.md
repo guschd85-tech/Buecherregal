@@ -7,6 +7,7 @@
 - fehlende Bände erscheinen blass, Tipp darauf öffnet Band und Kaufmöglichkeit
 - Suche bei Thalia, Amazon und Hugendubel bei jedem Buch
 - eigene Genres, Bücher und Reihen beliebig zuordnen
+- Gelesene Bücher bewerten (elf Kriterien, Gesamtnote, Notiz), „Lese ich gerade“ markieren, nach beidem filtern
 - Deko auf freien Plätzen, bei bekannten Reihen passend dazu, Antippen tauscht sie aus
 - Cover zuschneiden, auch schräg, und groß ansehen
 - Gelesene Bücher abhaken, neue gelten als ungelesen
