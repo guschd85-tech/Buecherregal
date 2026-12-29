@@ -368,7 +368,7 @@ function sichern(b) {
 }
 const rein = ({ id, isbn, title, author, genre, series, vol, blurb, blurbUrl, cover, foto, an, seit }) => ({ id, isbn, title, author, genre, series, vol, blurb: blurb || '', blurbUrl: blurbUrl || '', cover: cover || '', foto: foto || '', ...(an ? { an, seit } : {}) });
 
-// ---- Gemeinsames Regal (Firebase Realtime Database über REST, gleiche Regeln wie die Einkaufsliste) ----
+// ---- Gemeinsames Regal (Firebase Realtime Database über REST) ----
 const adresse = c => `https://${c.replace('~', '/lists/')}.json`;
 // "seit" steht immer dabei: So ist ein leeres Regal von einer gelöschten Datenbank zu unterscheiden
 async function schreiben(c, werte) {
@@ -504,17 +504,16 @@ async function verschicken(title, anhang) {
   $('meldung')?.scrollIntoView({ block: 'nearest' });
 }
 function teilen(meldung = '') {
-  // Einkaufsliste liegt auf derselben Adresse: ihre Datenbank vorschlagen, wenn dieser Browser sie kennt
-  // Sonst die Datenbank eines Regals, das man ansieht: Beide können dieselbe benutzen
-  const bekannt = (localStorage.getItem('ek-conf') || fremde[0]?.conf || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
+  // Die Datenbank eines Regals vorschlagen, das man ansieht: Beide können dieselbe benutzen
+  const bekannt = (fremde[0]?.conf || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
   blatt('Teilen', (conf ? `<h3>Mein Regal zeigen</h3><p>Zum Beispiel für Nachbarn: Sie können zwischen deinem und ihrem Regal wechseln. Die Bücher bleiben getrennt, ändern können sie in der App nichts.</p>
   <form data-form="zeigen"><label>Dein Name, wie er dort erscheint<input name="name" value="${e(localStorage.getItem(KEY + '-name') || '')}" required maxlength="30" autocomplete="given-name"></label><button class="knopf voll">Link zum Ansehen teilen</button></form>
   <p id="meldung" role="status">${e(meldung || (ungesendet.size ? 'Einige Änderungen sind noch nicht übertragen. Das passiert, sobald du Internet hast.' : ''))}</p>
   <h3>Regal gemeinsam führen</h3><p>Zum Beispiel in der Familie: Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
   <button class="knopf" data-tu="link">Link zum gemeinsamen Regal teilen</button>
   <button class="knopf weg" data-tu="loesen">Verbindung auf diesem Gerät lösen</button>`
-  : `<h3>Mein Regal teilen</h3><p>Verbinde es einmal, dann kannst du es anderen zeigen oder gemeinsam führen. Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank. Du kannst die Datenbank der Einkaufsliste mitbenutzen, die beiden stören sich nicht.</p>
-  <form data-form="teilen"><label>Adresse der Datenbank oder Link zur gemeinsamen Einkaufsliste<input name="adresse" value="${e(bekannt ? 'https://' + bekannt : '')}" required inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://….firebasedatabase.app"></label>
+  : `<h3>Mein Regal teilen</h3><p>Verbinde es einmal, dann kannst du es anderen zeigen oder gemeinsam führen. Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank.</p>
+  <form data-form="teilen"><label>Adresse der Datenbank<input name="adresse" value="${e(bekannt ? 'https://' + bekannt : '')}" required inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://….firebasedatabase.app"></label>
   <p id="meldung" role="status"></p><button class="knopf voll">Verbinden</button></form>
   <details><summary>Ich habe noch keine Datenbank</summary><ol>
   <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">Firebase öffnen</a>, mit Google anmelden und ein Projekt erstellen. Google Analytics ausschalten.</li>

@@ -82,4 +82,10 @@ A.equal(w('Seawalkers', 'Fantasy'), 'fantasy');
 const le = L.pruefen({ books: [{ id: 'a', title: 'A', an: 'Lena', seit: '2026-12-29' }, { id: 'b', title: 'B', an: 'X', seit: '<b>' }, { id: 'c', title: 'C', an: 5 }] });
 A.deepEqual(le.books.map(b => [b.an, b.seit]), [['Lena', '2026-12-29'], ['X', ''], [undefined, undefined]]);
 A.deepEqual(L.ausFlach(L.flach(le)), le); A.equal(L.regale(le, 'genre', 'lena')[0].plaetze.length, 1);
+// Getrennt von der Einkaufsliste, die auf derselben Adresse liegt (siehe CLAUDE.md)
+const code = ['app.js', 'sw.js', 'logik.js', 'index.html'].map(f => require('fs').readFileSync(f, 'utf8')).join('\n'), alle = r => [...code.matchAll(r)].map(m => m[1]);
+A.deepEqual(alle(/localStorage\.(?:get|set|remove)Item\(([^,)]*)/g).filter(k => !/^KEY( \+ '-[a-z]+')?$/.test(k)), []);
+A(code.includes("const KEY = 'buecherregal';"));
+A.deepEqual(alle(/(?:caches\??\.open|speicher|kopie)\(('[^']*')/g).filter(n => !["'buecherregal'", "'cover'", "'gaeste'"].includes(n)), []);
+A(!/localStorage\.(clear|key)|localStorage\[|caches\??\.(keys|delete)|['"`]ek[-'"`]/.test(code));
 console.log('Logik in Ordnung');
