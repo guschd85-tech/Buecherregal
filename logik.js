@@ -181,6 +181,9 @@ const L = {
     return [b.cover, ...(b.isbn ? netz(b.isbn) : []), b.foto, ...[...andere].filter(i => i && i !== b.isbn).flatMap(netz)].filter(Boolean);
   },
 
+  // Kurzer Name einer Quellenliste zum Merken: ISBNs, bei Fotos Länge und Ende der Daten
+  coverName: q => [...new Set(q.map(u => u.startsWith('data:') ? 'f' + u.length + u.slice(-12) : u.match(/\d{13}/)?.[0] || u))].join(' '),
+
   // Suchwörter ohne Füllwörter und Verlagsnamen
   woerter(text) {
     const alle = [...new Set(String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])], leer = /^(der|die|das|den|dem|des|ein|eine|einer|und|oder|für|von|vom|mit|im|in|zu|zum|zur|auf|the|of|and|roman|band|bestseller|spiegel|autor|autorin|verlag|carlsen|dtv|arena|heyne|goldmann|rowohlt|thienemann|ullstein|piper|knaur|loewe|cbj|cbt|manga)$/;

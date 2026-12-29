@@ -35,6 +35,7 @@ A.deepEqual([m.title, m.einzeln], ['7 Bilder : die 7 Buchumschläge', false]);
 const reihe = { vols: { 2: { isbn: '9783551551689', alt: ['9783551354020'] } } };
 A.equal(L.cover({ isbn: '9783551551689', vol: 2 }, reihe).length, 4);        // „Habe ich schon“ behält die Coverquellen
 A.equal(L.cover({ isbn: '9783551551689', vol: 2, foto: 'F' }, reihe)[2], 'F'); // eigenes Foto vor fremder Ausgabe
+A.equal(L.coverName(L.cover({ isbn: '9783551551689', vol: 2, foto: 'data:image/jpeg;base64,AAAA' }, reihe)), '9783551551689 f27;base64,AAAA 9783551354020');
 A.deepEqual(L.woerter('Königin der Finsternis dtv'), ['königin', 'finsternis']);
 A.equal(L.auswahl(['a', 'b', 'c'], 2).length, 3);
 A.equal(L.reihe('Dungeon Crawler Carl / Matt Dinniman'), 'Dungeon Crawler Carl');

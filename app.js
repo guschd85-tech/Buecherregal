@@ -27,17 +27,34 @@ const FARBEN = ['#7a2f2a', '#2f4f73', '#7b5a1e', '#4d3a63', '#34603f', '#8a4a2b'
 const farbe = b => FARBEN[[...L.norm(b.series || b.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % FARBEN.length];
 const name = b => b.title || `Band ${b.vol}`;
 // Findet sich kein Cover, bleibt der gestaltete Einband mit Titel sichtbar
-const gut = new Map();   // Quellenliste -> gefundene Adresse, damit beim Neuzeichnen nichts flackert
-const bild = b => { const q = L.cover(b, st.series[L.norm(b.series)]), k = q.join(' '); return !q.length || gut.get(k) === '' ? '' : `<img src="${e(gut.get(k) || q[0])}" data-q="${e(k)}" data-i="0" alt="" loading="lazy"${gut.has(k) ? ' class="da"' : ''}>`; };
+// Welche Quelle passte? Kurzname der Quellenliste -> Nummer der Quelle, oder -Zeitpunkt, wenn keine ein Cover hatte. Bleibt gespeichert, damit nicht jeder Start neu sucht.
+let gut = {};
+try { gut = JSON.parse(localStorage.getItem(KEY + '-cover')) || {}; } catch {}
+let gutZeit;
+const gutMerken = () => { clearTimeout(gutZeit); gutZeit = setTimeout(() => { try { localStorage.setItem(KEY + '-cover', JSON.stringify(gut)); } catch {} }, 500); };
+for (const k in gut) if (gut[k] < 0 && Date.now() + gut[k] > 864e5) delete gut[k];   // nach einem Tag noch einmal suchen
+const bild = b => {
+  const q = L.cover(b, st.series[L.norm(b.series)]), i = gut[L.coverName(q)];
+  return !q.length || i < 0 ? '' : `<img src="${e(q[i || 0])}" data-q="${e(q.join(' '))}" data-i="${i || 0}" alt=""${i >= 0 ? ' class="da"' : ' loading="lazy"'}>`;
+};
 function naechstes(img) {
-  const q = img.dataset.q.split(' '), i = ++img.dataset.i;
-  if (q[i]) img.src = q[i]; else { if (navigator.onLine) gut.set(img.dataset.q, ''); img.remove(); }
+  const q = img.dataset.q.split(' '), k = L.coverName(q);
+  if (navigator.onLine && gut[k] >= 0) { delete gut[k]; gutMerken(); img.dataset.i = -1; img.classList.remove('da'); }   // gemerkte Quelle ist weg: von vorn suchen
+  const i = ++img.dataset.i;
+  if (q[i]) img.src = q[i]; else { if (navigator.onLine) { gut[k] = -Date.now(); gutMerken(); } img.remove(); }
+}
+// Gefundene Cover dauerhaft auf dem Gerät ablegen, sw.js liefert sie von dort. Cover entfernter Bücher bleiben liegen (je rund 15 KB).
+async function ablegen(url) {
+  if (!self.caches || !url.startsWith('https:')) return;
+  try { const c = await caches.open('cover'); if (!await c.match(url, { ignoreVary: true })) await c.put(url, await fetch(url, { mode: 'no-cors' })); } catch {}
 }
 document.addEventListener('error', ev => { if (ev.target.dataset?.q) naechstes(ev.target); }, true);
 document.addEventListener('load', ev => {
   const m = ev.target; if (!m.dataset?.q) return;
   if (m.src.includes('books.google') && m.naturalWidth === 128 && [170, 184].includes(m.naturalHeight)) return naechstes(m);   // Googles zwei Platzhalterbilder
-  gut.set(m.dataset.q, m.src); m.classList.add('da');
+  const k = L.coverName(m.dataset.q.split(' '));
+  if (gut[k] !== +m.dataset.i) { gut[k] = +m.dataset.i; gutMerken(); }
+  m.classList.add('da'); ablegen(m.src);
 }, true);
 const deckel = b => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">${e(name(b))}</b>${bild(b)}${b.vol ? `<span class="nr">${b.vol}</span>` : ''}</span>`;
 
