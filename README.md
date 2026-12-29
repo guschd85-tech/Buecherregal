@@ -15,7 +15,7 @@ Die Bücher bleiben im Browser des Geräts, solange das Regal nicht geteilt ist,
 
 ## Gemeinsam nutzen
 
-Menü → **Regal teilen** → Adresse einer Firebase Realtime Database eintragen → Link schicken. Die Datenbank der Einkaufsliste passt ohne Änderung (gleiche Regeln), die Anleitung für eine neue steht in der App. Wer den Link hat, kann das Regal lesen und ändern. Den Link nicht in dieses Repository schreiben.
+Menü → **Teilen** → Adresse einer Firebase Realtime Database eintragen → Link schicken. Die Datenbank der Einkaufsliste passt ohne Änderung (gleiche Regeln), die Anleitung für eine neue steht in der App. Wer den Link hat, kann das Regal lesen und ändern. Den Link nicht in dieses Repository schreiben.
 
 ## Ändern
 

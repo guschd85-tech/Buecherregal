@@ -415,20 +415,26 @@ const REGELN = `{
     }
   }
 }`;
+async function verschicken(title, anhang) {
+  const url = location.origin + location.pathname + anhang;
+  try { if (navigator.share) await navigator.share({ title, url }); else { await navigator.clipboard.writeText(url); sag('Link kopiert.'); } }
+  catch (err) { if (err.name !== 'AbortError') sag(url); }
+}
 function teilen(meldung = '') {
   // Einkaufsliste liegt auf derselben Adresse: ihre Datenbank vorschlagen, wenn dieser Browser sie kennt
   const bekannt = (localStorage.getItem('ek-conf') || '').match(/[a-z0-9.-]+(?=~)/)?.[0];
-  blatt('Regal teilen', conf ? `<p>Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
+  blatt('Teilen', (conf ? `<h3>Gemeinsames Regal</h3><p>Alle mit dem Link sehen dasselbe Regal und können Bücher hinzufügen, ändern und entfernen. Schicke ihn nur Leuten, denen du vertraust.</p>
   <button class="knopf voll" data-tu="link">Link zum Regal teilen</button><p id="meldung" role="status">${e(meldung || (ungesendet.size ? 'Einige Änderungen sind noch nicht übertragen. Das passiert, sobald du Internet hast.' : ''))}</p>
   <button class="knopf weg" data-tu="loesen">Verbindung auf diesem Gerät lösen</button>`
-  : `<p>Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank. Du kannst die Datenbank der Einkaufsliste mitbenutzen, die beiden stören sich nicht.</p>
+  : `<h3>Gemeinsames Regal</h3><p>Dein Regal liegt dann mit allen Büchern und eigenen Fotos in deiner Firebase-Datenbank. Du kannst die Datenbank der Einkaufsliste mitbenutzen, die beiden stören sich nicht.</p>
   <form data-form="teilen"><label>Adresse der Datenbank oder Link zur gemeinsamen Einkaufsliste<input name="adresse" value="${e(bekannt ? 'https://' + bekannt : '')}" required inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://….firebasedatabase.app"></label>
   <p id="meldung" role="status"></p><button class="knopf voll">Verbinden</button></form>
   <details><summary>Ich habe noch keine Datenbank</summary><ol>
   <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">Firebase öffnen</a>, mit Google anmelden und ein Projekt erstellen. Google Analytics ausschalten.</li>
   <li>Im Menü „Realtime Database“ wählen (nicht „Firestore“), dann „Datenbank erstellen“. Standort Belgien, „Gesperrter Modus“.</li>
   <li>Oben auf „Regeln“ tippen, alles löschen, diesen Code einfügen und veröffentlichen:<pre>${REGELN}</pre><button type="button" class="knopf" data-tu="regeln">Code kopieren</button></li>
-  <li>Oben auf „Daten“ tippen, die Adresse kopieren und hier eintragen.</li></ol></details>`);
+  <li>Oben auf „Daten“ tippen, die Adresse kopieren und hier eintragen.</li></ol></details>`) + `
+  <h3>Nur die App</h3><p>Die andere Person bekommt die App mit eigenem, leerem Regal. Deine Bücher sieht sie nicht.</p><button class="knopf" data-tu="app">Link zur App teilen</button>`);
 }
 
 // ---- Kamera und Foto ----
@@ -608,11 +614,8 @@ const TU = {
     });
   },
   teilen: () => teilen(),
-  async link() {
-    const url = location.origin + location.pathname + '#' + conf;
-    try { if (navigator.share) await navigator.share({ title: 'Unser Bücherregal', url }); else { await navigator.clipboard.writeText(url); sag('Link kopiert.'); } }
-    catch (err) { if (err.name !== 'AbortError') sag(url); }
-  },
+  link: () => verschicken('Unser Bücherregal', '#' + conf),
+  app: () => verschicken('Bücherregal', ''),
   async regeln() { try { await navigator.clipboard.writeText(REGELN); melden('Code kopiert.'); } catch { getSelection().selectAllChildren(document.querySelector('#blatt pre')); } },
   loesen() {
     if (!confirm('Verbindung auf diesem Gerät lösen? Eine Kopie des Regals bleibt hier.')) return;
@@ -683,7 +686,7 @@ document.addEventListener('submit', ev => {
 });
 $('plus').onclick = () => hinzu();
 $('menue').onclick = () => blatt('Einstellungen', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
-  <button class="knopf voll" data-tu="teilen">Regal teilen</button>  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button>
+  <button class="knopf voll" data-tu="teilen">Teilen</button>  <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button>
   <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`);
 $('suche').oninput = zeichnen;
 zeichnen();
