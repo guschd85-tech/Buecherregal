@@ -64,6 +64,16 @@ const L = {
     return g;
   },
 
+  // Drache oder Ork als Deko: nach Stichwörtern. Bei anderen Fantasy-Reihen 'fantasy', dort wechselt die Anzeige ab.
+  wesen(buecher) {
+    const r = buecher.find(b => b.series);
+    if (!r) return '';
+    const t = L.norm(buecher.map(b => [b.series, b.title].join(' ')).join(' '));
+    if (/drache|dragon|eragon|\bwyrm/.test(t)) return 'drache';
+    if (/\b(orks?|orcs?|goblins?|trolle?|hobbit|zwerge?|mittelerde|warcraft|herr der ringe)\b/.test(t)) return 'ork';
+    return buecher.some(b => b.genre === 'Fantasy') ? 'fantasy' : '';
+  },
+
   // Alle Plätze einer Reihe: vorhandene Bücher und dazwischen/danach die fehlenden Bände
   plaetze(name, buecher, info = {}) {
     const da = buecher.filter(b => L.norm(b.series) === L.norm(name)), baende = info.vols || {};

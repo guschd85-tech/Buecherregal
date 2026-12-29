@@ -73,4 +73,7 @@ const ge = { books: [b('1', 'A', 'X', 'Krimi', 'R', 1), b('2', 'B', 'X', 'Krimi'
 A.equal(L.genreSetzen(ge, ['1', '4'], ' Urlaub '), 'Urlaub');
 A.deepEqual(ge.books.map(b => b.genre), ['Urlaub', 'Urlaub', 'Fantasy', 'Urlaub']);
 A.equal(L.genreSetzen(ge, ['4'], 'fantasy'), 'Fantasy');
+const w = (series, genre, title = '') => L.wesen([{ series, genre, title }]);
+A.deepEqual([w('Eragon', 'Jugendbuch'), w('Drachenreiter', ''), w('Der Herr der Ringe', 'Fantasy'), w('Workbook Torklar', 'Sachbuch'), w('', 'Fantasy', 'Drachenläufer')], ['drache', 'drache', 'ork', '', '']);
+A.equal(w('Seawalkers', 'Fantasy'), 'fantasy');
 console.log('Logik in Ordnung');

@@ -58,6 +58,42 @@ document.addEventListener('load', ev => {
 }, true);
 const deckel = b => `<span class="deckel" style="--c:${farbe(b)}"><b lang="de">${e(name(b))}</b>${bild(b)}${b.vol ? `<span class="nr">${b.vol}</span>` : ''}</span>`;
 
+// Deko für freie Plätze, gezeichnet auf 72 x 110, Standfläche unten
+const DEKO = [
+  // Topfpflanze
+  '<g fill="#5f9a63"><path d="M35 78C20 70 12 54 14 38c14 6 22 20 21 40z"/><path d="M37 78c-1-22 8-38 24-44 2 18-6 36-24 44z" fill="#78b07a"/><path d="M36 76C26 56 27 34 37 18c10 16 10 38-1 58z" fill="#4c8353"/></g><path d="M18 76h36l-4 34H22z" fill="#c8754c"/><path d="M15 72h42v9H15z" fill="#dd8a5e"/>',
+  // Kaktus
+  '<path d="M36 28c7 0 11 5 11 12v42H25V40c0-7 4-12 11-12z" fill="#5c9466"/><path d="M47 66h6c3 0 4-2 4-5v-9c0-6 8-6 8 0v11c0 7-5 11-11 11h-7zM25 60h-5c-3 0-4-2-4-5v-6c0-6-8-6-8 0v8c0 7 5 11 11 11h6z" fill="#5c9466"/><path d="M31 38v40M36 34v44M41 38v40" stroke="#8fc096" stroke-width="1.500" stroke-dasharray="2 5"/><circle cx="36" cy="26" r="6" fill="#e58a8a"/><circle cx="36" cy="26" r="2.500" fill="#ffd9a8"/><path d="M20 82h32l-4 28H24z" fill="#e8dcc3"/><path d="M21.500 92h29l-1 7h-27z" fill="#c8754c"/>',
+  // Lampe
+  '<path d="M20 50h32l16 60H4z" fill="#ffd98a" opacity=".16"/><path d="M34 48h4v52h-4z" fill="#c7955b"/><path d="M22 14h28l12 36H10z" fill="#f2d79b"/><path d="M22 14h9l-7 36H10z" fill="#fff" opacity=".28"/><path d="M12 45h48l2 5H10z" fill="#c98f52"/><path d="M52 50v13" stroke="#e8dcc3" stroke-width="1.5"/><circle cx="52" cy="65" r="2.5" fill="#e8dcc3"/><path d="M20 104c0-6 8-9 16-9s16 3 16 9v6H20z" fill="#8f6233"/>',
+  // Vase mit Zweigen
+  '<g fill="none" stroke="#b79a6c" stroke-width="2" stroke-linecap="round"><path d="M36 66C35 48 28 30 18 18M36 66c0-20 2-38 6-56M36 66c3-16 10-28 20-36"/></g><g fill="#e6cfa3"><circle cx="18" cy="17" r="5"/><circle cx="25" cy="31" r="4"/><circle cx="42" cy="10" r="5"/><circle cx="39" cy="28" r="4"/><circle cx="57" cy="29" r="5"/><circle cx="47" cy="43" r="4"/></g><path d="M30 62h12c0 10 12 16 12 29 0 11-7 19-18 19s-18-8-18-19c0-13 12-19 12-29z" fill="#d9d3c3"/><path d="M19 86h34q1 3 1 6H18q0-3 1-6z" fill="#8fa9a3"/>',
+  // Booknook: beleuchtete Gasse in einem Buchkasten
+  '<path d="M8 4h56v106H8z" fill="#8f6233"/><path d="M13 9h46v96H13z" fill="#1b2747"/><circle cx="37" cy="21" r="5" fill="#fdf0c0"/><g fill="#fdf0c0"><circle cx="30" cy="30" r=".9"/><circle cx="43" cy="33" r=".9"/><circle cx="35" cy="37" r=".9"/></g><path d="M31 105V56l5-7 5 7v49z" fill="#33406b"/><path d="M34 60h4v6h-4z" fill="#ffcf70"/><path d="M13 24l12 14v67H13z" fill="#a5583f"/><path d="M25 38l7 13v54h-7z" fill="#7d4030"/><path d="M59 18L47 35v70h12z" fill="#5d7f74"/><path d="M47 35l-7 15v55h7z" fill="#45625a"/><path d="M13 20l14 17-2 3-12-14zM59 14L45 34l2 3 12-17z" fill="#4a3320"/><g fill="#ffcf70"><path d="M15 40l6 5v9l-6-3zM15 61l6 3v9l-6-2zM57 34l-6 7v9l6-4zM57 56l-6 4v9l6-2zM27 56l3 3v7l-3-2zM45 54l-3 3v7l3-2z"/></g><path d="M15 82l7 1v18l-7 3zM57 80l-7 2v18l7 4z" fill="#4a3320"/><path d="M27 88h18l14 17H13z" fill="#b9a789"/><path d="M29 93h14M24 99h24" stroke="#8d7c62"/><path d="M38 74v22" stroke="#15151f" stroke-width="1.8"/><circle cx="38" cy="72" r="7" fill="#ffcf70" opacity=".35"/><circle cx="38" cy="72" r="3.2" fill="#fff0b8"/><path d="M8 4h56v106H8zM13 9v96h46V9z" fill="#b5803e" fill-rule="evenodd"/>',
+];
+// Nur für passende Reihen, siehe L.wesen
+const WESEN = {
+  drache: '<path d="M44 100c14 4 24-4 20-15-2-5-8-4-7 1 1 6-6 7-13 4z" fill="#4f9a78"/><path d="M66 78l4 8-9-1z" fill="#e9b44c"/><path d="M42 62C46 42 58 34 70 34c-3 6-3 10-1 15-6-1-9 1-10 6-5-2-9 1-10 8z" fill="#c9573f"/><path d="M42 62c6-14 15-22 28-28M45 62c4-6 8-8 14-7" fill="none" stroke="#8f3527" stroke-width="1.5"/><path d="M30 52c14-2 24 14 23 34-1 14-6 24-14 24H24c-8 0-9-12-6-24 3-13 5-32 12-34z" fill="#4f9a78"/><path d="M26 62c8 0 12 12 11 26-1 12-5 20-10 20s-9-8-8-20 3-26 7-26z" fill="#f0dca0"/><path d="M21 74h15M19 84h18M19 94h17" stroke="#d3b26a" stroke-width="1.6"/><path d="M33 22l3-13 6 14zM43 25l9-9-1 14z" fill="#e9b44c"/><path d="M12 40c0-11 12-20 24-20s18 9 17 19-10 17-20 17c-4 0-8-2-12-3-6-1-9-6-9-13z" fill="#5cab86"/><path d="M52 32l8 1-6 6 6 5-8 2z" fill="#c9573f"/><circle cx="33" cy="34" r="5" fill="#fff"/><circle cx="32" cy="35" r="2.6" fill="#22302a"/><circle cx="16" cy="41" r="1.5" fill="#2c5c47"/><path d="M15 48c5 3 11 3 16-1" fill="none" stroke="#2c5c47" stroke-width="1.8" stroke-linecap="round"/><path d="M20 50l2 4 2-3z" fill="#fff"/><path d="M14 110c0-6 14-6 14 0zM34 110c0-7 16-7 16 0z" fill="#3f8265"/>',
+  ork: '<path d="M60 34v76" stroke="#8f6233" stroke-width="4" stroke-linecap="round"/><path d="M59 36c-10-2-13 4-13 10s4 11 13 9zM61 36c8-2 10 4 10 10s-3 11-10 9z" fill="#b9c2c4"/><path d="M18 110V98h14v12zM36 110V98h14v12z" fill="#4a3320"/><path d="M14 74c0-10 10-14 20-14s20 4 20 14l-3 28H17z" fill="#7b5a3a"/><path d="M15 90h38l-1 7H16z" fill="#3a2a1c"/><path d="M30 89h8v9h-8z" fill="#e9b44c"/><path d="M14 72c-8 2-9 14-6 22 2 5 9 3 8-2zM52 72c8 0 12 6 11 13-1 5-8 5-9 0z" fill="#6f9a48"/><path d="M12 66c5-6 13-6 17-3l-3 9H11zM56 66c-5-6-13-6-17-3l3 9h15z" fill="#8a9396"/><path d="M12 40L1 33l5 15 9 3zM56 40l10-8-4 16-9 3z" fill="#7dac52"/><path d="M34 18c14 0 22 10 22 23 0 14-9 23-22 23s-22-9-22-23c0-13 8-23 22-23z" fill="#7dac52"/><path d="M34 16c13 0 20 8 21 18H13c1-10 8-18 21-18z" fill="#8a9396"/><path d="M31 14h6v20h-6zM12 32h44v5H12z" fill="#666f73"/><path d="M14 28L6 14c8 0 13 4 15 9zM54 28l8-14c-8 0-13 4-15 9z" fill="#f1e8d3"/><path d="M19 39l11 4M49 39l-11 4" stroke="#3f5f28" stroke-width="2.6" stroke-linecap="round"/><circle cx="26" cy="45" r="2.6" fill="#22261a"/><circle cx="42" cy="45" r="2.6" fill="#22261a"/><path d="M30 49q4-3 8 0-4 3-8 0z" fill="#5f8a3b"/><path d="M23 56q11 5 22 0" fill="none" stroke="#3f5f28" stroke-width="2.4" stroke-linecap="round"/><path d="M24 58l2-9 4 9zM44 58l-2-9-4 9z" fill="#fff8e6"/>',
+};
+// Ein Stück ans freie Ende jeder Brettreihe, bei viel Platz ein zweites. Fest nach Reihenfolge, damit beim Neuzeichnen nichts springt.
+function deko() {
+  document.querySelectorAll('.deko').forEach(x => x.remove());
+  let nr = 0, fantasie = 0;
+  for (const regal of document.querySelectorAll('.regal')) {
+    const spalten = getComputedStyle(regal).gridTemplateColumns.split(' ').length, gruppen = [];
+    for (const t of regal.children) if (t.classList.contains('neu') || !gruppen.length) gruppen.push([t]); else gruppen.at(-1).push(t);
+    for (const g of gruppen) {
+      const frei = (spalten - g.length % spalten) % spalten, buecher = g.filter(t => t.dataset.b).map(t => zeige[t.dataset.b]);
+      let wesen = L.wesen(buecher);
+      if (frei && wesen === 'fantasy') wesen = ['drache', '', 'ork', ''][fantasie++ % 4];
+      const stueck = (i, bild) => `<span class="deko" aria-hidden="true" style="grid-column-start:${i}"><svg viewBox="0 0 72 110">${bild}</svg></span>`;
+      if (frei) g.at(-1).insertAdjacentHTML('afterend', (frei > 4 ? stueck(spalten - Math.floor(frei / 2), DEKO[(nr + 1) % DEKO.length]) : '') + stueck(spalten, WESEN[wesen] || DEKO[nr % DEKO.length]));
+      nr += 2;
+    }
+  }
+}
+
 function zeichnen() {
   const regale = L.regale(st, art, $('suche').value);
   zeige = [];
@@ -81,6 +117,7 @@ function zeichnen() {
   const fehlt = L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt).length;
   $('zahl').textContent = st.books.length ? `${st.books.length} ${st.books.length === 1 ? 'Buch' : 'Bücher'}${fehlt ? `, ${fehlt} fehlen in deinen Reihen` : ''}` : '';
   document.querySelectorAll('[data-art]').forEach(b => b.setAttribute('aria-pressed', b.dataset.art === art));
+  deko();
 }
 
 // ---- Deutsche Nationalbibliothek ----
@@ -652,6 +689,7 @@ if (!st.stand) {
 }
 beitreten(location.hash.slice(1)).then(() => { if (conf && !quelle) { if (!location.hash) adresszeile(); hoeren(); } });
 addEventListener('hashchange', () => location.reload());   // Link geöffnet, während die App schon läuft
+addEventListener('resize', deko);
 addEventListener('online', senden);
 document.addEventListener('visibilitychange', () => { if (conf && !document.hidden) { if (quelle?.readyState === 2) hoeren(); senden(); } });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
