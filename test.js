@@ -122,4 +122,15 @@ const sb = [{ title: 'A', gelesen: true, am: '2026-03-04', wertung: { k: {}, not
 A.deepEqual((x => [x.gesamt, x.zahl, x.erstes, x.schnitt, x.beste.map(b => b.title), x.ohne.map(b => b.title), x.monate.map(m => m.length).join('')])(L.statistik(sb, 2026)), [4, 2, 2024, 8.5, ['B', 'A'], ['D'], '002000000000']);
 const wz = L.pruefen({ books: [], wunsch: [{ title: 'W' }, { title: 5 }], ziel: { 2026: 30, x: 3, 2027: -1 } });
 A.deepEqual([wz.wunsch.map(b => b.title), wz.ziel], [['W'], { 2026: 30 }]); A.equal(JSON.stringify(L.flach({ ...wz, books: [] })), '{}'); A.equal(L.behalten({ books: [], series: {} }, wz).wunsch.length, 1);
+A.equal(L.buch([{ tag: '245', a: 'X' }, { tag: '263', a: '202706' }]).ab, '2027-06'); A.equal(L.buch([{ tag: '245', a: 'X' }, { tag: '263', a: '2027' }]).ab, ''); A.equal(L.buch([{ tag: '245', a: 'X' }]).ab, '');
+const nb = (vol, ab, isbn) => ({ isbn, title: 'T' + vol, series: 'R', vol, genre: '', jahr: '2027', deutsch: true, einzeln: true, ab, blurbUrl: '' });
+A.deepEqual(Object.values(L.baende('R', [nb(1, '2027-05', 'a'), nb(1, '', 'b'), nb(2, '2027-06', 'c')])).map(v => v.ab), ['', '2027-06']);
+const ns = { books: [{ title: 'T1', series: 'R', vol: 1 }, { title: 'T3', series: 'R', vol: 3 }], series: { r: { vols: { 1: { title: 'T1' }, 2: { title: 'T2' }, 4: { title: 'T4' }, 5: { title: 'T5' } }, ab: { 5: '2027-06' } } } }, nh = (g, st = ns) => L.neuheiten(st, ['r'], g, '2026-12');
+A.deepEqual([nh({}).neu.map(b => b.vol), nh({}).gesehen], [[5], { r: [1, 2, 4, 5] }], 'unbekannte Reihe: nur Angekündigtes');
+A.deepEqual([nh({ r: [1] }).neu.map(b => b.vol), nh({ r: [1, 2, 4, 5] }).neu, nh({}, { ...ns, wunsch: [{ title: 'T5', author: '', series: 'R', vol: 5 }] }).neu], [[4, 5], [], []]);
+A.deepEqual(L.pruefen({ books: [], series: { r: { ab: { 1: '2027-06', 2: '<b>', x: '2027-01', 3: '2027-13' } } } }).series.r.ab, { 1: '2027-06' });
+const bs = { books: [{ title: 'B1', series: 'R', vol: 1 }, { title: 'B2', series: 'R', vol: 2, gelesen: true }], series: { r: { vols: { 3: { title: 'T3', cover: 'x' }, 4: { title: 'T4' }, 5: { title: 'T5' } }, ab: { 1: '2027-01', 2: '2027-01', 3: '2026-12', 4: '2027-02', 5: '2026-11' } } } };
+A.deepEqual([L.baldig(bs, [], '2026-12').map(x => x.key), L.baldig(bs, ['r|3|2026-12'], '2026-12').map(x => x.b.vol), L.baldig(bs, [], '2027-01').map(x => x.b.vol), L.baldig(bs, ['r|4|2027-01'], '2027-01').length], [['r|3|2026-12', 'r|1|2027-01'], [1], [1, 4], 2]);
+A.deepEqual(nh({ r: [1] }, { ...ns, series: { r: { vols: { 4: { title: 'T4', cover: 'x' }, 5: { title: 'T5', schnitt: {} } }, ab: { 5: '2027-06' } } } }).neu, [], 'eigenes Cover: nicht melden');
+A.deepEqual(nh({ r: [1] }, { ...ns, books: [...ns.books, { title: 'T5', author: '', series: 'Anders', vol: 1 }] }).neu.map(b => b.vol), [4], 'steht unter anderer Reihe im Regal');
 console.log('Logik in Ordnung');

@@ -53,7 +53,7 @@ const L = {
     for (const p of ['1s ', '2s ']) if (st.deko?.[p + a]) { st.deko[p + n] ||= st.deko[p + a]; delete st.deko[p + a]; }
     const alias = [...(ziel ? j.alias || [ziel.series] : []), ...(i.alias || [alt])];
     delete st.series[a];
-    st.series[n] = { ...i, ...j, total: ziel ? Math.max(i.total || 0, j.total || 0) : i.total, vols: { ...i.vols, ...j.vols }, alias: alias.filter((x, p) => alias.findIndex(y => L.norm(y) === L.norm(x)) === p) };
+    st.series[n] = { ...i, ...j, total: ziel ? Math.max(i.total || 0, j.total || 0) : i.total, vols: { ...i.vols, ...j.vols }, ab: { ...i.ab, ...j.ab }, alias: alias.filter((x, p) => alias.findIndex(y => L.norm(y) === L.norm(x)) === p) };
   },
 
   // Stellt Bücher in ein Genre, Reihen immer vollständig. Gibt es das Genre schon in anderer Schreibweise, gilt die vorhandene.
@@ -178,10 +178,34 @@ const L = {
     return {
       isbn, title: title.replace(/\s+\/\s.*$/, '').replace(/\s*[/:]\s*$/, ''), author, genre: L.genre(felder), series, vol,
       blurb: '', blurbUrl: alle('856').map(x => x.u || '').find(u => /^https:\/\/services\.dnb\.de\/plus\/idn\/\w+\/blurb\/$/.test(u)) || '',
-      cover: '', jahr: (f('264').c || '').match(/\d{4}/)?.[0] || '', verlag: f('264').b || '',
+      cover: '', jahr: (f('264').c || '').match(/\d{4}/)?.[0] || '', ab: (f('263').a || '').replace(/^(20\d\d)(0[1-9]|1[0-2])$|^.*$/, (_, j, m) => j ? `${j}-${m}` : ''), verlag: f('264').b || '',
       deutsch: f('041').a ? f('041').a === 'ger' : true,
       einzeln: !felder.some(x => x.tag === '653' && /^\(Produktform\)(Multiple|Other|Calendar|Game|Jigsaw)/.test(x.a || '')) && !/schuber|gesamtausgabe|\bbox\b|umschl[äa]ge|postkarten|poster|kalender|malbuch/i.test((t.a || '') + (t.b || '') + (t.p || '')),
     };
+  },
+
+  // Neue Bände der Reihen in keys. gesehen = {Reihe: [Bände]}, was dieses Gerät schon kennt, monat = JJJJ-MM.
+  // Bei einer noch unbekannten Reihe zählen nur angekündigte Bände, sonst auch jeder unbekannte nach dem letzten. Lücken davor sind Nachträge im Katalog.
+  // Bände mit eigenem Cover kennt man schon, sie werden nicht gemeldet.
+  neuheiten(st, keys, gesehen, monat) {
+    const neu = [], jetzt = { ...gesehen };
+    for (const k of keys) {
+      const da = st.books.filter(b => L.norm(b.series) === k), i = st.series[k] || {}, kennt = gesehen[k], hoch = Math.max(0, ...(kennt || []), ...da.map(b => b.vol || 0));
+      if (!da.length) continue;
+      for (const p of L.plaetze(da[0].series, da, i))
+        if (p.fehlt && p.title && !kennt?.includes(p.vol) && (i.ab?.[p.vol] >= monat || kennt && p.vol > hoch) && !i.vols[p.vol].cover && !i.vols[p.vol].schnitt && ![...st.books, ...(st.wunsch || [])].some(w => L.gleich(w, p))) neu.push(p);
+      jetzt[k] = [...new Set([...(kennt || []), ...Object.keys(i.vols || {}).filter(n => i.vols[n].title).map(Number)])];
+    }
+    return { neu, gesehen: jetzt };
+  },
+  // Bände, die diesen oder nächsten Monat erscheinen: fehlende und schon eingetragene, außer gelesenen. Der Katalog nennt nur den Monat.
+  // erinnert = ["Reihe|Band|Termin"]. Der Termin gehört dazu: Wird verschoben, kommt die Erinnerung zum neuen Termin noch einmal.
+  baldig(st, erinnert, monat) {
+    const [j, m] = monat.split('-').map(Number), bis = m === 12 ? `${j + 1}-01` : `${j}-${String(m + 1).padStart(2, '0')}`;
+    return Object.entries(st.series).filter(([, i]) => i.ab).flatMap(([k, i]) => {
+      const da = st.books.filter(b => L.norm(b.series) === k);
+      return da.length ? L.plaetze(da[0].series, da, i).map(b => ({ b, ab: i.ab[b.vol], key: `${k}|${b.vol}|${i.ab[b.vol]}` })) : [];
+    }).filter(x => x.ab >= monat && x.ab <= bis && !x.b.gelesen && !x.b.liest && !erinnert.includes(x.key)).sort((x, y) => x.ab.localeCompare(y.ab));
   },
 
   // Aus Treffern die Bände einer Reihe: neueste deutsche Ausgabe je Band
@@ -191,8 +215,9 @@ const L = {
     const alle = buecher.filter(b => b.isbn && b.deutsch && b.einzeln).map(b => !b.series && L.norm(b.title) === k ? { ...b, series: name, vol: 1, vermutet: true } : b).filter(b => b.vol && L.norm(b.series) === k);
     const echt = alle.filter(b => !b.vermutet), mehrComics = echt.filter(comic).length * 2 > echt.length, fremd = b => comic(b) !== mehrComics;   // Comicfassung einer Romanreihe hintanstellen
     for (const b of alle.sort((x, y) => fremd(x) - fremd(y) || !!x.vermutet - !!y.vermutet || sonder(x) - sonder(y) || y.jahr - x.jahr))
-      if (!o[b.vol]) o[b.vol] = { title: b.title, isbn: b.isbn, blurbUrl: b.blurbUrl, alt: [] };
+      if (!o[b.vol]) o[b.vol] = { title: b.title, isbn: b.isbn, blurbUrl: b.blurbUrl, alt: [], ab: b.ab || '' };
       else {
+        if ((b.ab || '') < o[b.vol].ab) o[b.vol].ab = b.ab || '';   // eine angekündigte Neuausgabe macht einen alten Band nicht neu
         if (o[b.vol].alt.length < 2) o[b.vol].alt.push(b.isbn);   // andere Ausgaben, falls es zur neuesten kein Cover gibt
         o[b.vol].blurbUrl ||= b.blurbUrl;
       }
@@ -346,6 +371,7 @@ const L = {
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
         total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
         vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}), ...schnitt(v.schnitt) }])),
+        ...(o => Object.keys(o).length ? { ab: o } : {})(Object.fromEntries(paare(i.ab).filter(([n, v]) => String(L.band(n)) === n && /^20\d\d-(0[1-9]|1[0-2])$/.test(t(v))))),
         ...(+i.stand ? { stand: +i.stand } : {}), ...(liste(i.alias).length ? { alias: liste(i.alias).map(t).filter(Boolean) } : {}),
       }])),
       deko: Object.fromEntries(paare(d.deko).filter(([k, n]) => /^[12][se] [a-z0-9 ]+$/.test(k) && /^[A-Z][a-z]+$/.test(t(n)))),
