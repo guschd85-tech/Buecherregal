@@ -10,8 +10,10 @@
 - Gelesene Bücher bewerten (elf Kriterien, Gesamtnote, Notiz), „Lese ich gerade“ markieren, nach beidem filtern
 - Regal mit einzelnen Personen teilen, zum Ansehen oder zum gemeinsamen Bearbeiten, einzelne Bücher davon ausnehmen
 - Fenster bei neuen und angekündigten Bänden deiner Reihen
-- private Wunschliste mit Herz, auch für fehlende Bände
+- private Wunschliste mit Herz, auch für fehlende Bände, gewünschte Bücher stehen blass im Regal
 - Lesestatistik nach Monat und Jahr mit Leseziel
+- Fenster „Neu in der App“ nach einem Update (`NEUES` in `app.js`, neueste Fassung oben)
+- Kostentracker: Kaufpreis und Kaufmonat je Buch, Ausgaben nach Monat und Jahr, nur auf dem Gerät
 - Deko auf freien Plätzen, bei bekannten Reihen passend dazu, Antippen tauscht sie aus
 - Cover zuschneiden, auch schräg, und groß ansehen
 - Gelesene Bücher abhaken, neue gelten als ungelesen

@@ -80,20 +80,24 @@ const L = {
     return buecher.some(b => b.genre === 'Fantasy') ? 'fantasy' : '';
   },
 
-  // Alle Plätze einer Reihe: vorhandene Bücher und dazwischen/danach die fehlenden Bände
-  plaetze(name, buecher, info = {}) {
+  // Alle Plätze einer Reihe: vorhandene Bücher und dazwischen/danach die fehlenden Bände. Gewünschte Bände (wunsch) sind Lücken mit den Angaben vom Wunsch.
+  plaetze(name, buecher, info = {}, wunsch = []) {
+    wunsch = wunsch.filter(w => L.norm(w.series) === L.norm(name));
     const da = buecher.filter(b => L.norm(b.series) === L.norm(name)), baende = info.vols || {};
-    const ende = Math.min(300, Math.floor(info.total || Math.max(0, ...da.map(b => b.vol || 0), ...Object.keys(baende).map(Number))));
+    const ende = Math.min(300, Math.floor(info.total || Math.max(0, ...[...da, ...wunsch].map(b => b.vol || 0), ...Object.keys(baende).map(Number))));
     const fehlt = [];
-    for (let n = 1; n <= ende; n++) if (!da.some(b => b.vol === n))
-      fehlt.push({ fehlt: true, series: name, vol: n, author: da[0]?.author || '', title: '', isbn: '', ...baende[n] });
+    for (let n = 1; n <= ende; n++) if (!da.some(b => b.vol === n)) {
+      const w = wunsch.find(x => x.vol === n), k = baende[n] || {}, vorn = da[0] || wunsch[0];
+      fehlt.push({ fehlt: true, series: name, vol: n, author: vorn?.author || '', ...(da[0] ? {} : { genre: vorn?.genre || '' }), title: '', isbn: '', ...k, ...(w ? { title: w.title, isbn: w.isbn || k.isbn || '', blurb: w.blurb, blurbUrl: w.blurbUrl || k.blurbUrl || '', cover: k.cover || w.cover, schnitt: k.schnitt || w.schnitt } : {}) });
+    }
     return [...da, ...fehlt].sort((a, b) => (a.vol || 999) - (b.vol || 999) || a.title.localeCompare(b.title, 'de'));
   },
 
+  // Gewünschte Bücher (st.wunsch) stehen dabei wie fehlende Bände, ihre Reihe mit allen Lücken. Einzelne und solche ohne Bandnummer tragen wunsch: true.
   // Regalbretter: [{name, plaetze}], sortiert nach Genre oder Reihe, darin erst Reihen, dann Einzelbände, jeweils nach Autor
   regale(st, art = 'genre', suche = '', passt = null) {
-    const gruppen = new Map();
-    for (const b of st.books) {
+    const gruppen = new Map(), wunsch = (st.wunsch || []).filter(w => !st.books.some(b => L.gleich(b, w))).map(w => ({ ...w, fehlt: true, wunsch: true }));
+    for (const b of [...st.books, ...wunsch]) {
       const k = b.series ? 'r:' + L.norm(b.series) : 'b:' + b.id;
       if (!gruppen.has(k)) gruppen.set(k, b);
     }
@@ -101,7 +105,11 @@ const L = {
     const sortiert = [...gruppen.values()].sort((a, b) =>
       !a.series - !b.series || L.nachname(a.author).localeCompare(L.nachname(b.author), 'de') || (a.series || a.title).localeCompare(b.series || b.title, 'de'));
     for (const b of sortiert) {
-      let p = b.series ? L.plaetze(b.series, st.books, st.series[L.norm(b.series)]) : [b];
+      let p = [b];
+      if (b.series) {
+        p = L.plaetze(b.series, st.books, st.series[L.norm(b.series)], wunsch);
+        p = [...p, ...wunsch.filter(w => L.norm(w.series) === L.norm(b.series) && !p.some(x => L.gleich(x, w)))].sort((x, y) => (x.vol || 999) - (y.vol || 999));
+      }
       if (q) p = p.filter(x => L.norm([x.title, x.author, x.series, x.isbn, x.an].join(' ')).includes(q));
       if (passt) p = p.filter(passt);
       if (!p.length) continue;
@@ -203,8 +211,9 @@ const L = {
   baldig(st, erinnert, monat) {
     const [j, m] = monat.split('-').map(Number), bis = m === 12 ? `${j + 1}-01` : `${j}-${String(m + 1).padStart(2, '0')}`;
     return Object.entries(st.series).filter(([, i]) => i.ab).flatMap(([k, i]) => {
-      const da = st.books.filter(b => L.norm(b.series) === k);
-      return da.length ? L.plaetze(da[0].series, da, i).map(b => ({ b, ab: i.ab[b.vol], key: `${k}|${b.vol}|${i.ab[b.vol]}` })) : [];
+      const da = st.books.filter(b => L.norm(b.series) === k), wunsch = (st.wunsch || []).filter(w => L.norm(w.series) === k), vorn = da[0] || wunsch[0];
+      // Aus einer Reihe, die nur gewünscht ist, zählen nur die gewünschten Bände
+      return vorn ? L.plaetze(vorn.series, da, i, wunsch).filter(b => da.length || wunsch.some(w => L.gleich(w, b))).map(b => ({ b, ab: i.ab[b.vol], key: `${k}|${b.vol}|${i.ab[b.vol]}` })) : [];
     }).filter(x => x.ab >= monat && x.ab <= bis && !x.b.gelesen && !x.b.liest && !erinnert.includes(x.key)).sort((x, y) => x.ab.localeCompare(y.ab));
   },
 
@@ -275,6 +284,15 @@ const L = {
   KRITERIEN: { stil: 'Schreibstil', lesbar: 'Lesbarkeit', figuren: 'Charaktere', handlung: 'Handlung', spannung: 'Spannung', welt: 'Worldbuilding', humor: 'Humor', tempo: 'Tempo', gefuehl: 'Emotionalität', spice: 'Spice', romantik: 'Romantik' },
   EIGENSCHAFTEN: ['spice', 'romantik'],   // beschreiben nur, zählen nicht zur Note
 
+  // „12,99“, „12.99 €“ oder „12“ -> Cent, sonst null
+  preis(text) { const m = String(text).replace(/[€\s]/g, '').match(/^(\d{1,4})(?:[.,](\d{1,2}))?$/); return m ? m[1] * 100 + +(m[2] || '').padEnd(2, '0') : null; },
+  // Kostentracker: st.kosten = {Buch-id: {p: Cent, m: 'JJJJ-MM' oder ''}}. Bleibt wie die Wunschliste auf dem Gerät.
+  kosten(st, jahr) {
+    const alle = st.books.filter(b => st.kosten?.[b.id]).map(b => ({ b, ...st.kosten[b.id] })), mit = alle.filter(x => x.m), monate = Array.from({ length: 12 }, () => []);
+    for (const x of mit) if (x.m.startsWith(jahr + '-')) monate[x.m.slice(5) - 1].push(x);
+    const summe = l => l.reduce((s, x) => s + x.p, 0), imJahr = monate.flat();
+    return { monate: monate.map(l => ({ l, p: summe(l) })), summe: summe(imJahr), zahl: imJahr.length, gesamt: summe(alle), erfasst: alle.length, ohneMonat: alle.length - mit.length, ohne: st.books.filter(b => !st.kosten?.[b.id]), erstes: Math.min(jahr, ...mit.map(x => +x.m.slice(0, 4))) };
+  },
   // Lesestatistik eines Jahres. am = Lesedatum, bei früher abgehakten Büchern fehlt es
   statistik(books, jahr) {
     const g = books.filter(b => b.gelesen), mit = g.filter(b => b.am?.startsWith(jahr + '-')), monate = Array.from({ length: 12 }, () => []);
@@ -302,13 +320,19 @@ const L = {
   passt: (b, f) => !b.fehlt && Object.entries(f).every(([n, min]) => n === 'liest' ? b.liest : (n === 'note' ? L.note(b) : b.gelesen && b.wertung?.k[n] || 0) >= min),
 
   // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON, 'd/<Dekoplatz>': JSON} ----
-  // Das geht in die Datenbank. Bücher mit privat und Reihen, in denen nur solche stehen, bleiben auf dem Gerät
-  flach: st => Object.fromEntries([...st.books.filter(b => !b.privat).map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k && !(b => b.length && b.every(x => x.privat))(st.books.filter(b => L.norm(b.series) === k))).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
+  // Das geht in die Datenbank. Bücher mit privat und Reihen, in denen nur solche oder nur Wünsche stehen, bleiben auf dem Gerät
+  flach: st => Object.fromEntries([...st.books.filter(b => !b.privat).map(b => ['b/' + b.id, JSON.stringify(b)]), ...Object.entries(st.series).filter(([k]) => k && !(b => b.length ? b.every(x => x.privat) : (st.wunsch || []).some(w => L.norm(w.series) === k))(st.books.filter(b => L.norm(b.series) === k))).map(([k, i]) => ['s/' + k, JSON.stringify(i)]), ...Object.entries(st.deko || {}).map(([k, n]) => ['d/' + k, JSON.stringify(n)])]),
 
-  // Kommt ein Regal aus der Datenbank, das Private dieses Geräts wieder dazustellen: Bücher mit Schloss, Wunschliste, Leseziele
+  // Kommt ein Regal aus der Datenbank, das Private dieses Geräts wieder dazustellen: Bücher mit Schloss, Wunschliste, Leseziele, Kaufpreise
   behalten(neu, alt) {
     const p = alt.books.filter(b => b.privat), da = new Set(p.map(b => b.id));
-    return { ...neu, ...(alt.wunsch ? { wunsch: alt.wunsch } : {}), ...(alt.ziel ? { ziel: alt.ziel } : {}), books: [...neu.books.filter(b => !da.has(b.id)), ...p], series: { ...Object.fromEntries(p.map(b => L.norm(b.series)).filter(k => k && alt.series[k]).map(k => [k, alt.series[k]])), ...neu.series } };
+    // Fällt ein eigenes Buch beim Beitritt als doppelt weg, wandert sein Kaufpreis zum gleichen Buch
+    const kosten = alt.kosten && { ...alt.kosten };
+    for (const id in kosten) if (!neu.books.some(b => b.id === id)) {
+      const b = alt.books.find(x => x.id === id), g = b && !b.privat && neu.books.find(x => L.gleich(x, b));
+      if (g && !kosten[g.id]) { kosten[g.id] = kosten[id]; delete kosten[id]; }
+    }
+    return { ...neu, ...(kosten ? { kosten } : {}), ...(alt.wunsch ? { wunsch: alt.wunsch } : {}), ...(alt.ziel ? { ziel: alt.ziel } : {}), books: [...neu.books.filter(b => !da.has(b.id)), ...p], series: { ...Object.fromEntries([...p, ...(alt.wunsch || [])].map(b => L.norm(b.series)).filter(k => k && alt.series[k]).map(k => [k, alt.series[k]])), ...neu.series } };
   },
 
   // Meldung der Datenbank (Pfad und neuer Inhalt) in die flachen Einträge f übernehmen
@@ -366,6 +390,7 @@ const L = {
     const buecher = l => liste(l).filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
         series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(b.privat === true ? { privat: true } : {}), ...(/^\d{4}-\d\d-\d\d$/.test(t(b.am)) ? { am: b.am } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) }));
     const wunsch = buecher(d.wunsch), ziel = paare(d.ziel).filter(([j, n]) => /^\d{4}$/.test(j) && Number.isInteger(n) && n > 0 && n < 1000);
+    const kosten = paare(d.kosten).filter(([id, k]) => /^[\w-]+$/.test(id) && k && Number.isInteger(k.p) && k.p >= 0 && k.p < 1e6).map(([id, k]) => [id, { p: k.p, m: /^\d{4}-(0[1-9]|1[0-2])$/.test(t(k.m)) ? k.m : '' }]);
     return {
       books: buecher(d.books),
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
@@ -375,7 +400,7 @@ const L = {
         ...(+i.stand ? { stand: +i.stand } : {}), ...(liste(i.alias).length ? { alias: liste(i.alias).map(t).filter(Boolean) } : {}),
       }])),
       deko: Object.fromEntries(paare(d.deko).filter(([k, n]) => /^[12][se] [a-z0-9 ]+$/.test(k) && /^[A-Z][a-z]+$/.test(t(n)))),
-      ...(wunsch.length ? { wunsch } : {}), ...(ziel.length ? { ziel: Object.fromEntries(ziel) } : {}),
+      ...(wunsch.length ? { wunsch } : {}), ...(ziel.length ? { ziel: Object.fromEntries(ziel) } : {}), ...(kosten.length ? { kosten: Object.fromEntries(kosten) } : {}),
       ...(+d.stand ? { stand: +d.stand } : {}),
     };
   },
