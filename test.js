@@ -142,4 +142,7 @@ const ko = { books: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'c'
 A.deepEqual((k => [k.summe, k.zahl, k.monate[2].p, k.gesamt, k.erfasst, k.ohneMonat, k.ohne.map(b => b.id)])(L.kosten(ko, 2026)), [1300, 2, 1300, 1800, 3, 1, ['d']]); A.equal(L.kosten(ko, 2025).summe, 0);
 A.deepEqual(L.pruefen({ books: [], kosten: { a: { p: 5, m: '2026-13' }, b: { p: 1.5 }, c: { p: -1 }, '<': { p: 1 } } }).kosten, { a: { p: 5, m: '' } }); A(!/1299|kosten/.test(JSON.stringify(L.flach(ko))));
 A.deepEqual(L.behalten({ books: [{ id: 'x', title: 'A', author: '' }], series: {} }, { books: [{ id: 'a', title: 'A', author: '' }], series: {}, kosten: { a: { p: 5, m: '' } } }).kosten, { x: { p: 5, m: '' } });
+const fa = [{ title: 'A', author: 'J. K. Rowling', genre: 'Fantasy' }, { title: 'B', author: 'J.K. Rowling & Jack Thorne', genre: 'fantasy' }, { title: 'C', author: 'Émile Zola', genre: '' }, { title: 'D', author: '', genre: 'Krimi' }], ff = f => fa.filter(b => L.passt(b, f)).map(b => b.title).join('');
+A.deepEqual(L.filterListen(fa), { autoren: ['J. K. Rowling', 'Jack Thorne', 'Émile Zola'], genres: ['Fantasy', 'Krimi', 'Ohne Genre'] });
+A.deepEqual([ff({ autor: 'J. K. Rowling' }), ff({ autor: 'Jack Thorne' }), ff({ genre: 'Fantasy' }), ff({ genre: 'Ohne Genre' }), ff({ autor: 'Jack Thorne', genre: 'Krimi' })], ['AB', 'B', 'AB', 'C', '']); A(L.autorKey('Лев Толстой') !== L.autorKey('Антон Чехов'));
 console.log('Logik in Ordnung');

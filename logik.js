@@ -316,8 +316,20 @@ const L = {
   bewertet: b => !!(b.gelesen && b.wertung && (b.wertung.note || Object.keys(b.wertung.k).length)),   // eine Notiz allein zählt nicht
   note: b => b.gelesen && b.wertung ? b.wertung.note || L.vorschlag(b.wertung.k) : 0,
 
-  // Filter f = {liest: true, note: Mindestnote, <Kriterium>: Mindestwert}. Alles Gesetzte muss zutreffen, nur gelesene Bücher haben Werte.
-  passt: (b, f) => !b.fehlt && Object.entries(f).every(([n, min]) => n === 'liest' ? b.liest : (n === 'note' ? L.note(b) : b.gelesen && b.wertung?.k[n] || 0) >= min),
+  // Alle Autoren eines Buchs, „J.K. Rowling“ und „J. K. Rowling“ zählen als dieselbe Person
+  autoren: b => String(b.author || '').split(/[;&]/).map(a => a.trim()).filter(Boolean),
+  autorKey: a => L.norm(a).replace(/ /g, '') || a.toLowerCase(),   // andere Schriften bleiben unterscheidbar
+  // Auswahl für den Filter: {autoren, genres}, nach Nachname und nach Alphabet
+  filterListen(books) {
+    const autoren = new Map(), genres = new Map();
+    for (const b of books) {
+      for (const a of L.autoren(b)) if (!autoren.has(L.autorKey(a))) autoren.set(L.autorKey(a), a);
+      const g = b.genre || 'Ohne Genre'; if (!genres.has(L.norm(g))) genres.set(L.norm(g), g);
+    }
+    return { autoren: [...autoren.values()].sort((a, b) => L.nachname(a).localeCompare(L.nachname(b), 'de') || a.localeCompare(b, 'de')), genres: [...genres.values()].sort((a, b) => (a === 'Ohne Genre') - (b === 'Ohne Genre') || a.localeCompare(b, 'de')) };
+  },
+  // Filter f = {autor: Name, genre: Name, liest: true, note: Mindestnote, <Kriterium>: Mindestwert}. Alles Gesetzte muss zutreffen, nur gelesene Bücher haben Werte.
+  passt: (b, f) => !b.fehlt && Object.entries(f).every(([n, min]) => n === 'autor' ? L.autoren(b).some(a => L.autorKey(a) === L.autorKey(min)) : n === 'genre' ? L.norm(b.genre || 'Ohne Genre') === L.norm(min) : n === 'liest' ? b.liest : (n === 'note' ? L.note(b) : b.gelesen && b.wertung?.k[n] || 0) >= min),
 
   // ---- Gemeinsames Regal: flache Einträge {'b/<id>': JSON, 's/<Reihe>': JSON, 'd/<Dekoplatz>': JSON} ----
   // Das geht in die Datenbank. Bücher mit privat und Reihen, in denen nur solche oder nur Wünsche stehen, bleiben auf dem Gerät
