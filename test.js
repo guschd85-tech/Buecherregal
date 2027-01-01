@@ -155,4 +155,9 @@ const sv = (n, art = 'genre') => L.regale({ ...so, series: {} }, art, '', null, 
 A.deepEqual([sv(''), sv('titel'), sv(sz), sv(sz, 'reihe')], ['Q1,R1,R2,Zebra,Apfel', 'Q1,R1,R2,Apfel,Zebra', 'R1,R2,Q1,Apfel,Zebra', 'R1,R2|Q1|Apfel,Zebra']);
 A.equal(L.seit(Date.UTC(2026, 5, 1).toString(36) + 'ab12'), Date.UTC(2026, 5, 1)); A.equal(L.seit('a'), 0);
 A.deepEqual(L.fastKomplett(so).map(b => [b.series, b.vol]), [['Q', 2]]);
+A.deepEqual(L.buch([{ tag: '020', a: '9783596708413', c: 'Broschur : EUR 12.00 (DE), EUR 12.40 (AT)' }, { tag: '020', a: '3596708419' }, { tag: '245', a: 'X' }]).preise, { 9783596708413: 1200 });
+A.deepEqual(L.pruefen({ books: [{ id: 'a', title: 'A', korb: 1 }], wunsch: [{ id: 'x', title: 'X', korb: 2 }, { id: 'y', title: 'Y', korb: 'z' }] }).wunsch.map(w => w.korb), [2, undefined]);
+A.deepEqual(['9783596700400', '9783462048544', '9783551551672', '9783819416439', ''].map(i => L.isbn10(i)), ['359670040X', '3462048546', '3551551677', '3819416439', '']);
+A.equal(L.isbn(L.isbn10('9783551551672')), '9783551551672'); A.equal(L.kaufen({ isbn: '9783596700400' }, 'amazon'), 'https://www.amazon.de/dp/359670040X');
+A.match(L.kaufen({ isbn: '9798359265423' }, 'amazon'), /\/s\?.*9798359265423/); A.match(L.kaufen({ isbn: '', title: 'Momo', author: 'M Ende' }, 'amazon'), /Momo/);
 console.log('Logik in Ordnung');

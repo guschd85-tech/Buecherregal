@@ -202,7 +202,7 @@ function zeichnen() {
   const andere = alle();
   $('wessen').hidden = !andere.length;
   $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...andere].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
-  $('plus').hidden = $('wunsch').hidden = $('fast').hidden = !!gast;
+  $('plus').hidden = $('wunsch').hidden = $('fast').hidden = !!gast; $('korb').hidden = !!gast || !imKorb().length;
   zeige = [];
   const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.wunsch ? ', auf der Wunschliste' : b.fehlt ? gewuenscht(b) ? ', fehlt, auf der Wunschliste' : ', fehlt' : '') + (b.fehlt || gast ? '' : b.gelesen ? L.bewertet(b) ? ', gelesen und bewertet' : ', gelesen' : ', ungelesen') + (b.liest ? gast ? ', wird gerade gelesen' : ', lese ich gerade' : '') + (b.privat ? ', wird nicht geteilt' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b, b.gelesen && !gast)}${b.fehlt && gewuenscht(b) ? HERZ : ''}</button>`; };
   const klappbar = !gefiltert && !$('suche').value.trim(), alleZu = regale.every(r => zu.has(zuKey(r.name)));
@@ -329,7 +329,7 @@ const klappentext = b => b.blurb ? `<p class="text">${e(b.blurb)}</p>`
   : b.blurbUrl && navigator.onLine ? `<iframe src="${e(b.blurbUrl)}" title="Klappentext" sandbox="allow-popups" referrerpolicy="no-referrer"></iframe>`
   : `<p class="leise">${b.blurbUrl ? 'Zum Laden brauchst du Internet.' : 'Kein Klappentext gefunden.' + (b.fehlt || gast ? '' : ' Unter „Bearbeiten“ kannst du ihn eintragen oder abfotografieren.')}</p>`;
 const eigen = b => (b.cover || '').startsWith('data:');
-const shops = b => `<details class="shops"><summary aria-label="Im Shop suchen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4H5l2.600 11h10.200L20.500 7.500H6"/><circle cx="9" cy="19.500" r="1.300"/><circle cx="16.500" cy="19.500" r="1.300"/></svg></summary><div>${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}</div></details>`;
+const shops = b => `<details class="shops"><summary aria-label="Im Shop suchen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4H5l2.600 11h10.200L20.500 7.500H6"/><circle cx="9" cy="19.500" r="1.300"/><circle cx="16.500" cy="19.500" r="1.300"/></svg></summary><div>${['Thalia', 'Amazon', 'Hugendubel'].map(s => `<a target="_blank" rel="noopener" href="${e(L.kaufen(b, s.toLowerCase()))}">${s}</a>`).join('')}<button data-tu="korb">${gewuenscht(b)?.korb ? 'Warenkorb ansehen' : 'In den Warenkorb'}</button></div></details>`;
 // ---- Wunschliste: st.wunsch, bleibt wie die Leseziele (st.ziel) auf dem Gerät und in der Sicherung ----
 const HERZ = '<svg class="herz" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.5 2.8 12 2.8 8.7A4.9 4.9 0 0 1 12 6.3a4.9 4.9 0 0 1 9.2 2.4c0 3.3-2.2 6.8-9.2 11.8z"/></svg>';
 const gewuenscht = b => (st.wunsch || []).find(w => L.gleich(w, b));
@@ -354,7 +354,29 @@ function herzTippen(b, knopf) {
 function wunschListe(meldung = '') {
   const l = st.wunsch || [];
   blatt('Wunschliste', `<p id="meldung" role="status">${e(meldung)}</p>${l.map(b => `<button class="treffer" data-wunsch="${e(b.id)}">${deckel({ ...b, vol: 0 })}<span><b>${e(b.title)}</b><span class="leise">${e([b.author, b.series && `${b.series}${b.vol ? ' ' + b.vol : ''}`].filter(Boolean).join(', '))}</span></span></button>`).join('') || '<p>Noch leer. Tippe bei einem fehlenden Band oder bei einem Buch von anderen auf das Herz, oder scanne in der Buchhandlung den Strichcode.</p>'}
-  <button class="knopf voll" data-tu="wunschScan">Strichcode scannen</button><button class="knopf" data-tu="wunschNeu">Anders hinzufügen</button><p class="leise">Die Bücher stehen auch blass mit Herz in deinem Regal. Das siehst nur du.</p>`);
+  ${imKorb().length ? `<button class="knopf" data-tu="korbListe">Warenkorb (${imKorb().length})</button>` : ''}<button class="knopf voll" data-tu="wunschScan">Strichcode scannen</button><button class="knopf" data-tu="wunschNeu">Anders hinzufügen</button><p class="leise">Die Bücher stehen auch blass mit Herz in deinem Regal. Das siehst nur du.</p>`);
+}
+// ---- Warenkorb: Wünsche mit korb (siehe L.pruefen). Füllen lässt sich der Korb im Shop von außen nicht, darum öffnet die App dort Buch für Buch. ----
+const LAEDEN = ['Thalia', 'Amazon', 'Hugendubel'];
+let laden = localStorage.getItem(KEY + '-shop'), preise = {};   // preise: aus dem Katalog, {ISBN: Cent oder 0}, nur für diese Sitzung
+if (!LAEDEN.includes(laden)) laden = LAEDEN[0];
+const imKorb = () => (st.wunsch || []).filter(w => w.korb);
+function korbSetzen(ids, wert) {   // 0 nimmt heraus, auf der Wunschliste bleibt das Buch
+  st.wunsch = (st.wunsch || []).map(({ korb, ...w }) => { const k = ids.includes(w.id) ? wert : korb; return k ? { ...w, korb: k } : w; });
+  merken(); zeichnen();
+}
+function korbListe() {
+  const l = imKorb(), naechstes = l.find(b => b.korb === 1), auf = l.filter(b => b.korb === 2).length, summe = l.reduce((a, b) => a + (preise[b.isbn] || 0), 0), ohne = l.filter(b => !preise[b.isbn]).length;
+  const ziel = b => `target="_blank" rel="noopener" href="${e(L.kaufen(b, laden.toLowerCase()))}" data-auf="${e(b.id)}"`;
+  blatt('Warenkorb', !l.length ? '<p>Noch leer. Tippe bei einem Buch auf den Einkaufswagen, dann auf „In den Warenkorb“.</p>' : `<div class="laeden" role="group" aria-label="Shop">${LAEDEN.map(s => `<button data-laden="${s}" aria-pressed="${s === laden}">${s}</button>`).join('')}</div>
+  ${l.map(b => `<div class="neuer"><a class="treffer" ${ziel(b)}>${deckel({ ...b, vol: 0 })}<span><b>${e(b.title)}</b><span class="leise">${e([b.author, b.series && `${b.series}${b.vol ? ' ' + b.vol : ''}`].filter(Boolean).join(', '))}</span><span>${preise[b.isbn] ? euro(preise[b.isbn]) : '<span class="leise">Preis unbekannt</span>'}${b.korb === 2 ? ' <b class="auf">✓ geöffnet</b>' : ''}</span></span></a><button class="rund" data-raus="${e(b.id)}" aria-label="${e(b.title)} aus dem Warenkorb nehmen"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>`).join('')}
+  ${summe ? `<p class="summe"><span>Ungefähr${ohne ? `, ${ohne} ohne Preis` : ''}</span><b>${euro(summe)}</b></p>` : ''}
+  ${naechstes ? `<a class="knopf voll" ${ziel(naechstes)}>${l.length > 1 ? `Buch ${auf + 1} von ${l.length}` : 'Buch'} bei ${laden} öffnen</a><p class="leise">Lege es dort in den Warenkorb und komm zurück. Bestellt und bezahlt wird im Shop.</p>` : `<p>Alle Bücher sind geöffnet. Bestelle jetzt bei ${laden} im Warenkorb.</p><button class="knopf voll" data-tu="korbLeer">Bestellt, Warenkorb leeren</button><button class="knopf" data-tu="korbNeu">Noch einmal von vorn</button>`}`);
+  const fehlen = [...new Set(l.map(b => b.isbn).filter(i => i && !(i in preise)))].slice(0, 40);
+  if (fehlen.length && navigator.onLine) dnb(fehlen.map(i => 'num=' + i).join(' or ')).then(({ buecher }) => {
+    for (const i of fehlen) preise[i] = buecher.find(b => b.preise[i])?.preise[i] || 0;
+    if ($('d').open && document.querySelector('.laeden')) korbListe();
+  }).catch(() => {});
 }
 // ---- Neue Bände: höchstens einmal pro Woche je Reihe nachsehen. gesehen bleibt auf dem Gerät, so meldet sich beim gemeinsamen Regal jedes einmal. ----
 let neuheiten = [], prueft = false;
@@ -1163,6 +1185,18 @@ const TU = {
   },
   neu() { fuerWunsch = false; hinzu(); },
   wunsch: () => wunschListe(),
+  korbListe: () => korbListe(),
+  korb() {
+    const b = jetzt;
+    if (gewuenscht(b)?.korb) return korbListe();
+    if (!gewuenscht(b)) wuenschen(b);
+    korbSetzen([gewuenscht(b).id], 1);
+    document.querySelector('.herzknopf')?.setAttribute('aria-pressed', true);
+    document.querySelector('.shops [data-tu=korb]').textContent = 'Warenkorb ansehen';
+    document.querySelector('.shops').removeAttribute('open'); melden('Liegt im Warenkorb.');
+  },
+  korbLeer() { korbSetzen(imKorb().map(b => b.id), 0); $('d').close(); melden('Der Warenkorb ist leer. Auf der Wunschliste bleiben die Bücher, bis du sie hast.'); },
+  korbNeu() { korbSetzen(imKorb().map(b => b.id), 1); korbListe(); },
   mehr: () => blatt('Mehr', `<p class="leise">${conf ? 'Dieses Regal ist geteilt.' : 'Deine Bücher liegen nur auf diesem Gerät.'} Sichere das Regal ab und zu als Datei.</p>
   <button class="knopf" data-tu="sicherung">Sicherung speichern</button><button class="knopf" data-tu="laden">Sicherung laden</button><button class="knopf" data-tu="reihen">Nach neuen Bänden suchen</button><button class="knopf" data-tu="ueber">Über die App</button>
   <p class="leise">Buchdaten, Cover und Klappentexte: Deutsche Nationalbibliothek, Google Books, Open Library. Fotos werden auf deinem Gerät ausgewertet.</p>`),
@@ -1302,7 +1336,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('menu'
 document.addEventListener('click', ev => {
   if (!ev.target.closest('.shops summary')) document.querySelector('.shops[open]')?.removeAttribute('open');
   if (!ev.target.closest('#menu summary')) $('menu').open = false;
-  const b = ev.target.closest('button'); if (!b) return;
+  const b = ev.target.closest('button,[data-auf]'); if (!b) return;
   const d = b.dataset;
   if (d.tu) TU[d.tu]();
   else if (d.b) detail(zeige[d.b]);
@@ -1313,6 +1347,9 @@ document.addEventListener('click', ev => {
   else if (d.fast) detail(fastListe[d.fast]);
   else if (d.neu) detail(neuheiten[d.neu]);
   else if (d.neuherz) herzTippen(neuheiten[d.neuherz], b);
+  else if (d.laden) { laden = d.laden; localStorage.setItem(KEY + '-shop', laden); korbListe(); document.querySelector(`[data-laden="${laden}"]`).focus(); }
+  else if (d.raus) { korbSetzen([d.raus], 0); korbListe(); }
+  else if (d.auf) setTimeout(() => { korbSetzen([d.auf], 2); korbListe(); }, 400);   // erst den Link öffnen lassen
   else if (d.wunsch) detail({ ...st.wunsch.find(w => w.id === d.wunsch), fehlt: true, wunsch: true });
   else if (d.jahr) statZeigen(+d.jahr);
   else if (d.preis) { preisVon = 'liste'; preisBlatt(st.books.find(x => x.id === d.preis)); }
@@ -1449,6 +1486,7 @@ $('blatt').addEventListener('change', ev => {   // Lesedatum
 // ---- Über die App: Titel und Text. Beim Ändern von Knöpfen und Abläufen hier mitziehen. ----
 // Was ist neu: neueste Fassung zuerst. Jede steht einmal nach dem Update als Fenster da. Alte Einträge braucht nur, wer lange nicht da war.
 const NEUES = [
+  ['2027-01-01b', '<ul><li><b>Warenkorb:</b> Tippe bei einem Buch auf den Einkaufswagen, dann auf „In den Warenkorb“. Unter ⋮ siehst du im Warenkorb die ungefähre Summe, wählst Thalia, Amazon oder Hugendubel und öffnest dort Buch für Buch.</li></ul>'],
   ['2027-01-01', '<ul><li><b>Reihen vollständiger:</b> Die App findet mehr fehlende Bände. Kennt der Katalog nicht alle, tippe einen blassen Band an. Mit „Anzahl der Bände“ und „Titel und ISBN“ ergänzt du den Rest selbst.</li><li><b>Eigene Bilder überall:</b> „Bild auswählen“ steht jetzt unter jedem Cover, auch bei fehlenden Bänden und Wünschen.</li><li><b>Genre bei Wünschen:</b> Buch antippen, dann „Genre ändern“.</li><li><b>Zuklappen:</b> Tippe im Regal auf den Namen eines Genres oder einer Reihe.</li><li><b>Sortieren:</b> nach Autor, Titel, zuletzt hinzugefügt oder Erscheinungsjahr.</li><li><b>Fast komplett:</b> Unter ⋮ siehst du alle Reihen, in denen nur noch ein Band fehlt.</li></ul>'],
   ['2026-12-30b', '<ul><li><b>Filtern nach Autor und Genre:</b> Tippe auf das Filter-Symbol neben der Suche.</li></ul>'],
   ['2026-12-30', `<ul><li><b>Bücher für später scannen:</b> In der Buchhandlung oder Bücherei den Strichcode scannen, dann „Auf die Wunschliste“. Das Buch steht blass mit rotem Herz in deinem Regal, bei Reihen mit allen übrigen Bänden.</li><li><b>Eigene Cover für Wünsche:</b> Buch antippen, dann „Bild auswählen“ oder die Schere.</li><li><b>Kostentracker:</b> Trage ein, was ein Buch gekostet hat und in welchem Monat du es gekauft hast. Unter ⋮, dann „Statistik“ siehst du deine Ausgaben pro Monat und Jahr.</li></ul><p class="leise">Wünsche und Preise siehst nur du.</p>`],
@@ -1470,7 +1508,7 @@ const UEBER = [
   <p>Genre, Reihe und Band füllt die App aus, soweit sie bekannt sind. Prüfe sie kurz, bevor du das Buch ins Regal stellst.</p>`],
   ['Bücher bearbeiten', `<p>Tippe ein Buch im Regal an:</p><ul><li><b>Als gelesen abhaken:</b> Das Cover bekommt eine grüne Ecke. Sobald du das Buch bewertest, wird sie golden. Neue Bücher gelten als ungelesen.</li><li><b>Lese ich gerade:</b> Das Cover bekommt ein rotes Lesezeichen. Das geht auch bei mehreren Büchern gleichzeitig.</li><li><b>Nicht teilen:</b> Das Buch bekommt ein Schloss, niemand sonst sieht es. Es liegt dann nur auf diesem Gerät und in deiner Sicherung. Alle anderen Bücher werden geteilt.</li><li><b>Bearbeiten:</b> Titel, Autor, Band oder Klappentext ändern.</li><li><b>Verleihen:</b> merkt sich, wer das Buch hat und seit wann. „Ist wieder da“ beendet das.</li><li><b>Einkaufswagen:</b> sucht das Buch bei Thalia, Amazon oder Hugendubel.</li><li><b>Entfernen:</b> nimmt es aus dem Regal.</li></ul>`],
   ['Bewerten und filtern', `<ul><li><b>Bewerten:</b> Buch öffnen und als gelesen abhaken, dann „Bewerten“ antippen. Jedes Kriterium geht von 1 bis 10. Was du nicht bewerten willst, bleibt ganz links.</li><li><b>Gesamtnote:</b> Die App schlägt den Durchschnitt der Kriterien vor. Du kannst die Note selbst verschieben. Spice und Romantik zählen nicht mit.</li><li><b>Filtern:</b> Tippe auf das Filter-Symbol neben der Suche. Du kannst nach Autor und Genre filtern oder wählen, was ein Buch mindestens haben soll, zum Beispiel Romantik ab 7. Alles lässt sich kombinieren.</li></ul>`],
-  ['Wunschliste und Statistik', `<ul><li><b>Wunschliste:</b> Tippe bei einem fehlenden Band oder bei einem Buch von anderen auf das Herz. Unter ⋮, dann „Wunschliste“ steht die Liste, dort scannst du in der Buchhandlung oder Bücherei den Strichcode. Beim normalen Hinzufügen geht es auch, mit „Auf die Wunschliste“. Gewünschte Bücher stehen blass mit Herz in deinem Regal, bei ihrem Genre. Gehören sie zu einer Reihe, siehst du auch deren übrige Bände. Das Cover änderst du wie bei jedem Buch: antippen, dann „Bild auswählen“ oder die Schere. „Habe ich jetzt“ stellt das Buch richtig ins Regal. Die Wünsche siehst nur du.</li><li><b>Lesedatum:</b> Beim Abhaken merkt sich die App das Datum. Du kannst es im geöffneten Buch ändern.</li><li><b>Lesestatistik:</b> ⋮, dann „Statistik“. Dort setzt du auch dein Leseziel. Tippe einen Monat an, um die Bücher zu sehen.</li><li><b>Kostentracker:</b> ⋮, dann „Statistik“ und oben „Kostentracker“. Er zeigt, was du pro Monat und Jahr für Bücher ausgegeben hast. „Preise eintragen“ zeigt alle Bücher, die ohne Preis zuerst. Preis, Monat und Jahr kannst du auch im geöffneten Buch oder beim Hinzufügen angeben. Die Preise siehst nur du.</li></ul>`],
+  ['Wunschliste und Statistik', `<ul><li><b>Warenkorb:</b> Tippe bei einem Buch auf den Einkaufswagen, dann auf „In den Warenkorb“. Es steht damit auch auf der Wunschliste. Unter ⋮ wählst du im Warenkorb den Shop und öffnest dort Buch für Buch.</li><li><b>Wunschliste:</b> Tippe bei einem fehlenden Band oder bei einem Buch von anderen auf das Herz. Unter ⋮, dann „Wunschliste“ steht die Liste, dort scannst du in der Buchhandlung oder Bücherei den Strichcode. Beim normalen Hinzufügen geht es auch, mit „Auf die Wunschliste“. Gewünschte Bücher stehen blass mit Herz in deinem Regal, bei ihrem Genre. Gehören sie zu einer Reihe, siehst du auch deren übrige Bände. Das Cover änderst du wie bei jedem Buch: antippen, dann „Bild auswählen“ oder die Schere. „Habe ich jetzt“ stellt das Buch richtig ins Regal. Die Wünsche siehst nur du.</li><li><b>Lesedatum:</b> Beim Abhaken merkt sich die App das Datum. Du kannst es im geöffneten Buch ändern.</li><li><b>Lesestatistik:</b> ⋮, dann „Statistik“. Dort setzt du auch dein Leseziel. Tippe einen Monat an, um die Bücher zu sehen.</li><li><b>Kostentracker:</b> ⋮, dann „Statistik“ und oben „Kostentracker“. Er zeigt, was du pro Monat und Jahr für Bücher ausgegeben hast. „Preise eintragen“ zeigt alle Bücher, die ohne Preis zuerst. Preis, Monat und Jahr kannst du auch im geöffneten Buch oder beim Hinzufügen angeben. Die Preise siehst nur du.</li></ul>`],
   ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> steht unter jedem Cover, auch bei fehlenden und gewünschten Büchern. „Bild entfernen“ holt das Cover aus dem Internet zurück.</li><li><b>Cover von anderen übernehmen:</b> Öffne dein Buch und tippe auf „Cover von anderen“. Du siehst alle Cover, die die anderen für dieses Buch haben, und tippst das gewünschte an.</li></ul>`],
   ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist. Tippe auf den Namen eines Genres oder einer Reihe, um das Brett zuzuklappen. Name und Anzahl bleiben stehen. „Alle zuklappen“ schließt alle auf einmal. Unter „Sortiert nach“ wählst du die Reihenfolge, Reihen bleiben dabei zusammen.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
   ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fast komplett:</b> ⋮, dann „Fast komplett“ zeigt alle Reihen, in denen nur noch ein Band fehlt.</li><li><b>Unvollständige Reihe:</b> blassen Band antippen, dann „Anzahl der Bände“. Kennt die App einen Band nicht, trägst du ihn unter „Titel und ISBN“ ein.</li><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Die App sieht etwa einmal pro Woche selbst nach und öffnet ein Fenster, wenn es zu einer Reihe einen neuen oder angekündigten Band gibt. Das Herz setzt ihn auf die Wunschliste. Einen Monat vor dem Erscheinen erinnert dich die App noch einmal, auch bei Bänden, die schon angekündigt in deinem Regal stehen. Sofort nachsehen: ⋮, dann „Mehr“ und „Nach neuen Bänden suchen“.</li></ul>`],

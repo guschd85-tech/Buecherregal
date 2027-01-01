@@ -130,7 +130,14 @@ const L = {
     .map(([k, b]) => L.plaetze(b.series, st.books, st.series[k], st.wunsch || []).filter(x => x.fehlt))
     .filter(f => f.length === 1).map(f => f[0]).sort((a, b) => a.series.localeCompare(b.series, 'de')),
 
+  // Zehnstellige ISBN, bei Amazon zugleich die Artikelnummer. Gibt es nur zu 978.
+  isbn10(s) {
+    const z = L.isbn(s); if (!z.startsWith('978')) return '';
+    const r = (11 - [...z.slice(3, 12)].reduce((a, c, i) => a + c * (10 - i), 0) % 11) % 11;
+    return z.slice(3, 12) + (r === 10 ? 'X' : r);
+  },
   kaufen(b, shop = 'thalia') {
+    if (shop === 'amazon' && L.isbn10(b.isbn)) return 'https://www.amazon.de/dp/' + L.isbn10(b.isbn);
     const q = encodeURIComponent(L.isbn(b.isbn) || [b.title || [b.series, b.vol && 'Band ' + b.vol].filter(Boolean).join(' '), L.nachname(b.author)].filter(Boolean).join(' '));
     return { amazon: 'https://www.amazon.de/s?i=stripbooks&k=', hugendubel: 'https://www.hugendubel.de/de/search?q=', thalia: 'https://www.thalia.de/suche?sq=' }[shop] + q;
   },
@@ -193,7 +200,8 @@ const L = {
     if (author && series.startsWith(author)) series = series.slice(author.length).replace(/^[\s,.:–-]+/, '');
     series = L.reihe(series);
     return {
-      isbn, isbns: alle('020').map(x => L.isbn(x.a)).filter(Boolean), title: title.replace(/\s+\/\s.*$/, '').replace(/\s*[/:]\s*$/, ''), author, genre: L.genre(felder), series, vol,
+      isbn, isbns: alle('020').map(x => L.isbn(x.a)).filter(Boolean),
+      preise: Object.fromEntries(alle('020').map(x => [L.isbn(x.a), Math.round(100 * (String(x.c || '').match(/EUR (\d+\.\d\d) \(DE\)/)?.[1] || 0))]).filter(([i, p]) => i && p)), title: title.replace(/\s+\/\s.*$/, '').replace(/\s*[/:]\s*$/, ''), author, genre: L.genre(felder), series, vol,
       blurb: '', blurbUrl: alle('856').map(x => x.u || '').find(u => /^https:\/\/services\.dnb\.de\/plus\/idn\/\w+\/blurb\/$/.test(u)) || '',
       cover: '', jahr: (f('264').c || '').match(/\d{4}/)?.[0] || '', ab: (f('263').a || '').replace(/^(20\d\d)(0[1-9]|1[0-2])$|^.*$/, (_, j, m) => j ? `${j}-${m}` : ''), verlag: f('264').b || '',
       deutsch: f('041').a ? f('041').a === 'ger' : true,
@@ -416,7 +424,9 @@ const L = {
     const t = v => typeof v === 'string' ? v : '', dnb = v => /^https:\/\/services\.dnb\.de\//.test(t(v)) ? v : '', liste = v => Array.isArray(v) ? v : [], paare = o => Object.entries(o && typeof o === 'object' ? o : {});
     const buecher = l => liste(l).filter(b => b && t(b.title)).map((b, i) => ({ id: /^[\w-]+$/.test(t(b.id)) ? b.id : 'i' + i + Date.now(), isbn: L.isbn(b.isbn), title: b.title, author: t(b.author), genre: t(b.genre),
         series: t(b.series), vol: L.band(b.vol), blurb: t(b.blurb), foto: /^data:image\/jpeg;base64,/.test(t(b.foto)) ? b.foto : '', blurbUrl: dnb(b.blurbUrl), cover: /^(https:\/\/|data:image\/jpeg;base64,)/.test(t(b.cover)) ? b.cover : '', ...schnitt(b.schnitt), ...(b.gelesen === true ? { gelesen: true } : {}), ...(b.liest === true ? { liest: true } : {}), ...(b.privat === true ? { privat: true } : {}), ...(/^\d{4}-\d\d-\d\d$/.test(t(b.am)) ? { am: b.am } : {}), ...(L.wertung(b.wertung) ? { wertung: L.wertung(b.wertung) } : {}), ...(t(b.an) ? { an: b.an.slice(0, 30), seit: /^\d{4}-\d\d-\d\d$/.test(t(b.seit)) ? b.seit : '' } : {}) }));
-    const wunsch = buecher(d.wunsch), ziel = paare(d.ziel).filter(([j, n]) => /^\d{4}$/.test(j) && Number.isInteger(n) && n > 0 && n < 1000);
+    // korb: 1 = im Warenkorb, 2 = beim Shop schon geöffnet
+    const imKorb = new Map(liste(d.wunsch).map(w => [w?.id, w?.korb]));
+    const wunsch = buecher(d.wunsch).map(w => [1, 2].includes(imKorb.get(w.id)) ? { ...w, korb: imKorb.get(w.id) } : w), ziel = paare(d.ziel).filter(([j, n]) => /^\d{4}$/.test(j) && Number.isInteger(n) && n > 0 && n < 1000);
     const kosten = paare(d.kosten).filter(([id, k]) => /^[\w-]+$/.test(id) && k && Number.isInteger(k.p) && k.p >= 0 && k.p < 1e6).map(([id, k]) => [id, { p: k.p, m: /^\d{4}-(0[1-9]|1[0-2])$/.test(t(k.m)) ? k.m : '' }]);
     return {
       books: buecher(d.books),
