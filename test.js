@@ -145,4 +145,14 @@ A.deepEqual(L.behalten({ books: [{ id: 'x', title: 'A', author: '' }], series: {
 const fa = [{ title: 'A', author: 'J. K. Rowling', genre: 'Fantasy' }, { title: 'B', author: 'J.K. Rowling & Jack Thorne', genre: 'fantasy' }, { title: 'C', author: 'Émile Zola', genre: '' }, { title: 'D', author: '', genre: 'Krimi' }], ff = f => fa.filter(b => L.passt(b, f)).map(b => b.title).join('');
 A.deepEqual(L.filterListen(fa), { autoren: ['J. K. Rowling', 'Jack Thorne', 'Émile Zola'], genres: ['Fantasy', 'Krimi', 'Ohne Genre'] });
 A.deepEqual([ff({ autor: 'J. K. Rowling' }), ff({ autor: 'Jack Thorne' }), ff({ genre: 'Fantasy' }), ff({ genre: 'Ohne Genre' }), ff({ autor: 'Jack Thorne', genre: 'Krimi' })], ['AB', 'B', 'AB', 'C', '']); A(L.autorKey('Лев Толстой') !== L.autorKey('Антон Чехов'));
+for (const r of Object.values(L.NACHTRAG)) for (const [, i] of Object.values(r)) A.equal(L.isbn(i), i);
+A.equal(L.nachtrag('Kampfmagischer  Farmer')[9].title, 'Vollendung'); A.deepEqual(L.nachtrag('x'), {});
+A.equal(L.pruefen({ books: [], series: { s: { vols: { 2: { title: 'X', hand: true }, 3: { title: 'Y' } } } } }).series.s.vols[2].hand, true);
+const wg = { books: [{ id: 'a', genre: 'Krimi', series: '' }], series: {}, wunsch: [{ id: 'w', genre: 'Fantasy', series: 'S' }, { id: 'v', genre: 'Fantasy', series: 's' }, { id: 'u', genre: 'Roman', series: '' }] };
+A.equal(L.genreSetzen(wg, ['w'], 'krimi'), 'Krimi'); A.deepEqual(wg.wunsch.map(x => x.genre), ['Krimi', 'Krimi', 'Roman']);
+const so = { books: [{ id: 'a', title: 'Zebra', author: 'A Abel', genre: 'G', series: '' }, { id: 'b', title: 'Apfel', author: 'Z Zorn', genre: 'G', series: '' }, { id: 'c', title: 'R1', author: 'M Mai', genre: 'G', series: 'R', vol: 1 }, { id: 'd', title: 'R2', author: 'M Mai', genre: 'G', series: 'R', vol: 2 }, { id: 'e', title: 'Q1', author: 'B Bär', genre: 'G', series: 'Q', vol: 1 }], series: { q: { total: 2 }, r: { total: 4 } } };
+const sv = (n, art = 'genre') => L.regale({ ...so, series: {} }, art, '', null, n).map(r => r.plaetze.map(b => b.title).join()).join('|'), sz = b => ({ a: 1, b: 5, d: 9, e: 3 })[b.id] || 0;
+A.deepEqual([sv(''), sv('titel'), sv(sz), sv(sz, 'reihe')], ['Q1,R1,R2,Zebra,Apfel', 'Q1,R1,R2,Apfel,Zebra', 'R1,R2,Q1,Apfel,Zebra', 'R1,R2|Q1|Apfel,Zebra']);
+A.equal(L.seit(Date.UTC(2026, 5, 1).toString(36) + 'ab12'), Date.UTC(2026, 5, 1)); A.equal(L.seit('a'), 0);
+A.deepEqual(L.fastKomplett(so).map(b => [b.series, b.vol]), [['Q', 2]]);
 console.log('Logik in Ordnung');

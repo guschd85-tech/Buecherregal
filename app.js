@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id), e = L.esc;
 const KEY = 'buecherregal';
 // Eine alte Kopie von index.html kennt neuere Teile nicht: ergänzen, statt beim Start abzubrechen. Seit bauen.py kommen beide zusammen.
-for (const id of ['wessen', 'genreNeu', 'filtern']) if (!$(id)) { const x = document.createElement('div'); x.id = id; x.hidden = true; $('regale').after(x); }
+for (const id of ['wessen', 'genreNeu', 'filtern', 'fast']) if (!$(id)) { const x = document.createElement('div'); x.id = id; x.hidden = true; $('regale').after(x); }
 let st = { books: [], series: {}, deko: {} };
 let art = localStorage.getItem(KEY + '-art') || 'genre', zeige = [], offen = new Set(), stopp = null, lauf = 0;
 
@@ -163,24 +163,55 @@ function dekoWaehlen(k) {
   <button class="knopf" data-stelle="auto">Automatisch wählen</button>`);
 }
 
+// Zugeklappte Bretter, je Ansicht: 'genre krimi'. Beim Suchen und Filtern ist alles offen, sonst blieben Treffer versteckt.
+let zu = new Set();
+try { zu = new Set(JSON.parse(localStorage.getItem(KEY + '-zu'))); } catch {}
+const zuKey = name => art + ' ' + name.toLowerCase();
+function klappen(namen, schliessen) {
+  for (const n of namen) if (schliessen) zu.add(zuKey(n)); else zu.delete(zuKey(n));
+  localStorage.setItem(KEY + '-zu', JSON.stringify([...zu])); zeichnen();
+}
+
+// Reihenfolge im Brett. Erscheinungsjahre holt die App einmal je ISBN aus dem Katalog und merkt sie sich auf dem Gerät.
+const SORTEN = { autor: 'Autor', titel: 'Titel', neu: 'Zuletzt hinzugefügt', jahr: 'Erscheinungsjahr' };
+let sorte = localStorage.getItem(KEY + '-sorte'), jahre = {}, jahreLaeuft = false;
+if (!SORTEN[sorte]) sorte = 'autor';
+try { jahre = JSON.parse(localStorage.getItem(KEY + '-jahre')) || {}; } catch {}
+const sortNach = () => ({ autor: '', titel: 'titel', neu: b => L.seit(b.id), jahr: b => jahre[b.isbn] || 0 })[sorte];
+async function jahreLaden() {
+  const fehlen = [...new Set(sicht().books.map(b => b.isbn).filter(i => i && !(i in jahre)))];
+  if (jahreLaeuft || !fehlen.length) return;
+  jahreLaeuft = true;
+  try {
+    for (let i = 0; i < fehlen.length; i += 20) {
+      const teil = fehlen.slice(i, i + 20), r = (await dnb(teil.map(x => 'num=' + x).join(' or '), 1, 100)).buecher;
+      for (const x of teil) jahre[x] = +(r.find(b => b.isbns.includes(x))?.jahr || 0);
+    }
+  } catch { melden('Die Erscheinungsjahre lassen sich gerade nicht laden.'); } finally {
+    jahreLaeuft = false; localStorage.setItem(KEY + '-jahre', JSON.stringify(jahre)); zeichnen();
+  }
+}
+
 function zeichnen() {
   const st = sicht();
   const gefiltert = Object.keys(filter).length;
-  let regale = L.regale(st, art, $('suche').value, gefiltert ? b => L.passt(b, filter) : null);
+  let regale = L.regale(st, art, $('suche').value, gefiltert ? b => L.passt(b, filter) : null, sortNach());
   // Bei anderen zählt nur, was wirklich da ist
   if (gast) regale = regale.map(r => ({ ...r, plaetze: r.plaetze.filter(b => !b.fehlt) })).filter(r => r.plaetze.length);
   document.querySelector('h1').textContent = gast ? `Bücher von ${gast.name}` : 'Meine Bibliothek';
   const andere = alle();
   $('wessen').hidden = !andere.length;
   $('wessen').innerHTML = [{ name: 'Mein Regal' }, ...andere].map((f, i) => `<button data-regal="${i}" aria-pressed="${f.conf === gast?.conf}">${e(f.name)}</button>`).join('');
-  $('plus').hidden = $('wunsch').hidden = !!gast;
+  $('plus').hidden = $('wunsch').hidden = $('fast').hidden = !!gast;
   zeige = [];
   const kachel = (b, neu) => { zeige.push(b); return `<button class="buch${b.fehlt ? ' fehlt' : ''}${neu ? ' neu' : ''}" data-b="${zeige.length - 1}" aria-label="${e(name(b) + (b.vol ? `, ${b.series} Band ${b.vol}` : '') + (b.wunsch ? ', auf der Wunschliste' : b.fehlt ? gewuenscht(b) ? ', fehlt, auf der Wunschliste' : ', fehlt' : '') + (b.fehlt || gast ? '' : b.gelesen ? L.bewertet(b) ? ', gelesen und bewertet' : ', gelesen' : ', ungelesen') + (b.liest ? gast ? ', wird gerade gelesen' : ', lese ich gerade' : '') + (b.privat ? ', wird nicht geteilt' : '') + (b.an ? `, verliehen an ${b.an}` : ''))}">${deckel(b, b.gelesen && !gast)}${b.fehlt && gewuenscht(b) ? HERZ : ''}</button>`; };
-  $('regale').innerHTML = regale.map(r => {
+  const klappbar = !gefiltert && !$('suche').value.trim(), alleZu = regale.every(r => zu.has(zuKey(r.name)));
+  $('regale').innerHTML = (regale.length ? `<div class="ordnen"><label>Sortiert nach <select id="sorte">${Object.entries(SORTEN).map(([k, n]) => `<option value="${k}"${k === sorte ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : '') + (klappbar && regale.length > 1 ? `<button class="alleklapp" data-tu="alleKlappen">${alleZu ? 'Alle aufklappen' : 'Alle zuklappen'}</button>` : '') + (regale.length ? '</div>' : '') + regale.map(r => {
+    const geschlossen = klappbar && zu.has(zuKey(r.name));
     // Fehlen mehrere Bände einer Reihe, steht am Ende der Reihe ein leeres Buch mit der Anzahl. Tippen klappt sie auf und zu.
     // Jede Reihe beginnt auf einem eigenen Brett, Einzelbände teilen sich eins (.neu)
     let vor = null;
-    const html = r.plaetze.map((b, i) => {
+    const html = geschlossen ? '' : r.plaetze.map((b, i) => {
       const k = L.norm(b.series), n = k ? r.plaetze.filter(x => x.fehlt && L.norm(x.series) === k && !gewuenscht(x)).length : 0, auf = offen.has(k);
       const ende = n > 1 && L.norm(r.plaetze[i + 1]?.series) !== k;
       const zeigen = !(b.fehlt && n > 1 && !auf && !gewuenscht(b)), neu = zeigen && k !== vor;
@@ -189,7 +220,7 @@ function zeichnen() {
     }).join('');
     const da = r.plaetze.filter(b => !b.fehlt).length, wunsch = gast ? 0 : r.plaetze.filter(b => b.fehlt && gewuenscht(b)).length, fehlt = r.plaetze.length - da - wunsch;
     const stift = !gast && art === 'reihe' && da && r.plaetze[0].series ? `<button class="stift" data-name="${e(r.name)}" aria-label="${e(r.name)} umbenennen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-5L16.5 3.5l4 4L9 19z"/></svg></button>` : '';
-    return `<section data-brett="${e(r.name)}"><h2><span>${e(r.name)}${stift}</span><small>${[da && `${da} da`, fehlt && `${fehlt} fehlen`, wunsch && `${wunsch} gewünscht`].filter(Boolean).join(', ')}</small></h2><div class="regal">${html}</div></section>`;
+    return `<section data-brett="${e(r.name)}"><h2><span>${klappbar ? `<button class="klapp" data-klapp="${e(r.name)}" aria-expanded="${!geschlossen}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>${e(r.name)}</button>` : e(r.name)}${stift}</span><small>${[da && `${da} da`, fehlt && `${fehlt} fehlen`, wunsch && `${wunsch} gewünscht`].filter(Boolean).join(', ')}</small></h2>${geschlossen ? '' : `<div class="regal">${html}</div>`}</section>`;
   }).join('') || (st.books.length ? '<p class="leer">Nichts gefunden.</p>' : gast ? `<p class="leer">${gast.st ? 'Hier stehen noch keine Bücher.' : gast.fehler || 'Wird geladen …'}</p>` : '<div class="leer"><h2>Dein Regal ist noch leer</h2><p>Scanne den Strichcode auf der Rückseite eines Buchs. Titel, Cover, Genre und Reihe kommen von selbst dazu.</p><button class="knopf" data-tu="neu">Erstes Buch hinzufügen</button></div>');
   $('genreNeu').hidden = gast || art !== 'genre' || !st.books.length;
   const fehlt = gast ? 0 : L.regale(st).flatMap(r => r.plaetze).filter(b => b.fehlt && !b.wunsch && st.books.some(x => L.norm(x.series) === L.norm(b.series))).length;
@@ -216,10 +247,12 @@ async function nachIsbn(isbn) {
   return o && { isbn, title: o.title, author: o.authors?.[0]?.name || '', genre: '', series: '', vol: 0, blurb: '', blurbUrl: '', cover: o.cover?.medium || '' };
 }
 // Ältere Datensätze nennen oft keine Reihe: aus anderen Ausgaben desselben Buchs übernehmen
-async function ergaenzen(b) {
+async function ergaenzen(b, streng) {
   if (b.series && b.genre && b.blurbUrl || !b.author) return b;
-  try {
-    const reihen = (await dnb(`tit=${cql(b.title)} and per=${cql(L.nachname(b.author))} and mat=books`, 1, 50)).buecher.filter(x => x.deutsch && x.einzeln);
+  // Manchmal nennt nur das E-Book die Reihe: erst die gedruckten Ausgaben, dann die E-Books
+  for (const art of ['books', 'online']) try {
+    if (art === 'online' && b.series) break;
+    const reihen = (await dnb(`tit=${cql(b.title)} and per=${cql(L.nachname(b.author))} and mat=${art}`, 1, 50)).buecher.filter(x => x.deutsch && x.einzeln);
     const gleich = reihen.filter(x => L.norm(x.title) === L.norm(b.title));
     const r = gleich.find(x => x.vol);
     if (!b.vol && r) { b.series = r.series; b.vol = r.vol; }
@@ -230,7 +263,7 @@ async function ergaenzen(b) {
     b.genre = b.genre && b.genre !== 'Sachbuch' ? b.genre : gleich.map(x => x.genre).find(g => g && g !== 'Sachbuch') || b.genre;
     if (b.genre === 'Jugendbuch' && gleich.some(x => x.genre === 'Fantasy')) b.genre = 'Fantasy';
     b.blurbUrl ||= gleich.find(x => x.blurbUrl)?.blurbUrl || '';
-  } catch {}
+  } catch (f) { if (streng) throw f; }
   return b;
 }
 async function nachText(text) {
@@ -259,11 +292,21 @@ async function reiheLaden(series, author) {
       for (let s = 101; s <= Math.min(eins.zahl, 500); s += 100) alle.push(...(await dnb(q, s)).buecher);
       vols = { ...L.baende(name, alle), ...vols };
     }
+    // Kennen die gedruckten Ausgaben höchstens einen Band, nennen die E-Books oft alle. Gibt es den Band auch gedruckt, zählt diese Ausgabe.
+    if (author && Object.keys(vols).length < 2) for (const name of namen) {
+      const per = `per=${cql(L.nachname(author))}`, mehr = L.baende(name, (await dnb(`tit=${cql(name)} and ${per} and mat=online and spr=ger`)).buecher);
+      await Promise.all(Object.entries(mehr).filter(([n]) => !vols[n]).slice(0, 20).map(async ([, v]) => {
+        const d = (await dnb(`tit=${cql(v.title)} and ${per} and mat=books and spr=ger`, 1, 20)).buecher.find(x => x.isbn && x.einzeln && L.norm(x.title) === L.norm(v.title));
+        if (d) Object.assign(v, { isbn: d.isbn, alt: [v.isbn, ...v.alt].slice(0, 2), blurbUrl: d.blurbUrl || v.blurbUrl, ab: d.ab });
+      }));
+      vols = { ...mehr, ...vols };
+    }
+    for (const name of namen) vols = { ...L.nachtrag(name), ...vols };
     if (![...st.books, ...(st.wunsch || [])].some(b => L.norm(b.series) === k)) return;   // inzwischen umbenannt oder entfernt
     // Termine liegen getrennt von den Bänden
     const ab = Object.fromEntries(Object.entries(vols).filter(([, v]) => v.ab).map(([n, v]) => [n, v.ab]));
     for (const n in vols) delete vols[n].ab;
-    for (const [n, v] of Object.entries(st.series[k]?.vols || {})) if (v.cover || v.schnitt) vols[n] = v;   // fehlende Bände mit eigenem Cover oder Zuschnitt bleiben ganz, wie sie sind
+    for (const [n, v] of Object.entries(st.series[k]?.vols || {})) if (v.cover || v.schnitt || v.hand) vols[n] = v;   // fehlende Bände mit eigenem Cover, Zuschnitt oder selbst eingetragenem Titel (hand) bleiben ganz, wie sie sind
     st.series[k] = { ...st.series[k], vols: namen.length > 1 ? { ...st.series[k]?.vols, ...vols } : vols, ab, stand: Date.now() };
     speichern();
     return true;
@@ -331,6 +374,8 @@ async function neueBaende(alleReihen) {   // true: Fenster gezeigt oder vorgemer
       const da = Object.entries(st.series[k]?.vols || {}).filter(([, v]) => v.title).map(([n]) => +n);
       if (!gesehen[k] && da.length) gesehen[k] = da;   // steht schon blass im Regal, ist also nicht neu
       if (alt && await reiheLaden(b.series, b.author) || gesehen[k]) keys.push(k);
+      // War bisher höchstens ein Band bekannt, sind die übrigen nachgetragen und nicht neu erschienen
+      if (da.length < 2 && gesehen[k]) gesehen[k] = [...new Set([...gesehen[k], ...Object.keys(st.series[k]?.vols || {}).map(Number).filter(n => !(st.series[k].ab?.[n] >= monatJetzt()))])];
     }
     const n = L.neuheiten(st, keys, gesehen, monatJetzt()), bald = L.baldig(st, erinnert, monatJetzt()), merke = () => {
       localStorage.setItem(KEY + '-gesehen', JSON.stringify(n.gesehen)); localStorage.setItem(KEY + '-erinnert', JSON.stringify([...erinnert, ...bald.map(x => x.key)]));
@@ -351,7 +396,20 @@ let nachgesehen = false;
 function vonSelbst() {
   if (nachgesehen || !navigator.onLine || conf && !fern) return;
   nachgesehen = true;
-  neueBaende().catch(() => {});
+  wunschReihen().catch(() => {}).then(() => neueBaende()).catch(() => {});
+}
+// Einmalig: Wünsche von früher, deren Reihe damals nicht erkannt wurde. Ohne Antwort vom Katalog beim nächsten Start wieder.
+async function wunschReihen() {
+  if (localStorage.getItem(KEY + '-wunschreihen')) return;
+  for (const w of [...(st.wunsch || [])]) if (!w.series) {
+    const { series, vol } = await ergaenzen({ ...w, genre: '' }, true);
+    if (!series || !vol || !st.wunsch?.some(x => x.id === w.id)) continue;
+    st.wunsch = st.wunsch.map(x => x.id === w.id ? { ...x, series, vol } : x);
+    merken(); zeichnen();
+  }
+  // Kennt die App von einer gewünschten Reihe höchstens einen Band, lädt neueBaende sie gleich neu
+  for (const w of st.wunsch || []) { const i = st.series[L.norm(w.series)]; if (i && Object.keys(i.vols || {}).length < 2) i.stand = 1; }
+  localStorage.setItem(KEY + '-wunschreihen', '1');
 }
 function neuFenster(bald) {   // die ersten neuheiten erscheinen demnächst, der Rest ist neu im Katalog
   const zeile = (b, i) => `<div class="neuer"><button class="treffer" data-neu="${i}">${deckel({ ...b, vol: 0, an: '', privat: false })}<span><b>${e(name(b))}</b><span class="leise">${e(b.series)}, Band ${b.vol}</span>${termin(b) ? `<span>${i < bald ? 'Dieser Band erscheint demnächst, voraussichtlich im' : 'Voraussichtlich'} ${termin(b)}.</span>` : ''}</span></button>${b.fehlt ? `<button class="rund herzknopf" data-neuherz="${i}" aria-label="${e(name(b))}: auf der Wunschliste" aria-pressed="${!!gewuenscht(b)}">${HERZ}</button>` : ''}</div>`;
@@ -577,7 +635,7 @@ function noteZeigen(f) {
   $('vorschlag').innerHTML = hand && v && hand !== v ? `Vorschlag aus den Kriterien: ${v} <button type="button" data-tu="vorschlag">Übernehmen</button>` : hand ? 'Von dir gesetzt.' : v ? 'Vorschlag aus den Kriterien. Du kannst ihn verschieben.' : 'Ergibt sich aus den Kriterien, oder du setzt sie selbst.';
   f.querySelectorAll('[type=range]').forEach(reglerZeigen);
 }
-let filter = {};   // siehe L.passt, gilt bis zum Neustart
+let fastListe = [], filter = {};   // siehe L.passt, gilt bis zum Neustart
 const filterWerte = f => Object.fromEntries([...['autor', 'genre'].filter(n => f.elements[n].value).map(n => [n, f.elements[n].value]), ...(f.elements.liest.checked ? [['liest', true]] : []), ...['note', ...Object.keys(L.KRITERIEN)].filter(n => +f.elements[n].value).map(n => [n, +f.elements[n].value])]);
 function filterBlatt() {
   const [k, eig] = kriterien(filter, 'egal'), { autoren, genres } = L.filterListen(sicht().books);
@@ -622,8 +680,8 @@ function leihListe() {
 }
 function detail(b) {
   jetzt = b;
-  blatt(name(b), `<div class="kopf"><div class="links">${deckel(b, b.gelesen && !gast)}<button class="lupe" data-tu="gross" aria-label="Cover groß ansehen"></button>${gast ? '' : `<button class="glas bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button><button class="glas zuschnitt" data-tu="zuschneiden" aria-label="Cover zuschneiden"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><g transform="matrix(-1 0 0 1 24 0)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/></g><circle cx="12" cy="12.9" r=".9" fill="#fff"/></g></svg></button>`}</div><div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${erscheint(b)}${!gast && !b.fehlt && st.kosten?.[b.id] ? `<p class="leise">Gekauft für ${euro(st.kosten[b.id].p)}${st.kosten[b.id].m ? `, ${monatText(st.kosten[b.id].m)}` : ''}</p>` : ''}${b.fehlt ? b.wunsch ? '' : '<p><b>Fehlt in deinem Regal</b></p>' : gast ? '' : `<button class="textknopf gelesen" data-tu="gelesen" aria-pressed="${!!b.gelesen}">${b.gelesen ? '<span aria-hidden="true">✓</span>Gelesen' : 'Als gelesen abhaken'}</button>${b.gelesen ? `<label class="am">am ${datumFeld(b)}</label>` : ''}<button class="textknopf liest" data-tu="liest" aria-pressed="${!!b.liest}">${b.liest ? `${LESEZEICHEN}Lese ich gerade` : 'Lese ich gerade'}</button><button class="textknopf privat" data-tu="privat" aria-pressed="${!!b.privat}">${b.privat ? `${SCHLOSS}Wird nicht geteilt` : 'Nicht teilen'}</button>`}${gast && b.liest ? `<p class="liest">${LESEZEICHEN}<b>Wird gerade gelesen</b></p>` : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : ''}</div><div class="rand">${shops(b)}${b.fehlt || gast && !st.books.some(x => L.gleich(x, b)) ? herzKnopf(b) : ''}</div></div>
-  ${b.fehlt ? `<button class="knopf voll" data-tu="habich">${b.wunsch ? 'Habe ich jetzt' : 'Habe ich schon'}</button>${st.books.length && b.series && b.vol ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}` : ''}
+  blatt(name(b), `<div class="kopf"><div class="links">${deckel(b, b.gelesen && !gast)}<button class="lupe" data-tu="gross" aria-label="Cover groß ansehen"></button>${gast ? '' : `<button class="glas bildwahl${eigen(b) ? ' eigen' : ''}" data-tu="bild">${eigen(b) ? 'Bild ändern' : 'Bild auswählen'}</button>${eigen(b) ? '<button class="bildweg" data-tu="bildWeg">Bild entfernen</button>' : ''}<button class="glas zuschnitt" data-tu="zuschneiden" aria-label="Cover zuschneiden"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><g transform="matrix(-1 0 0 1 24 0)"><path fill="currentColor" d="M7.1 1.8C6 4.6 6.7 7.6 8.3 10.1L13.6 17.2 15.3 16z"/><circle cx="16.6" cy="19" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/></g><circle cx="12" cy="12.9" r=".9" fill="#fff"/></g></svg></button>`}</div><div><p>${e(b.author)}</p>${b.series ? `<p>${e(b.series)}${b.vol ? `, Band ${b.vol}` : ''}</p>` : ''}${b.genre ? `<p>${e(b.genre)}</p>` : ''}${b.isbn ? `<p class="leise">ISBN ${b.isbn}</p>` : ''}${erscheint(b)}${!gast && !b.fehlt && st.kosten?.[b.id] ? `<p class="leise">Gekauft für ${euro(st.kosten[b.id].p)}${st.kosten[b.id].m ? `, ${monatText(st.kosten[b.id].m)}` : ''}</p>` : ''}${b.fehlt ? b.wunsch ? '' : '<p><b>Fehlt in deinem Regal</b></p>' : gast ? '' : `<button class="textknopf gelesen" data-tu="gelesen" aria-pressed="${!!b.gelesen}">${b.gelesen ? '<span aria-hidden="true">✓</span>Gelesen' : 'Als gelesen abhaken'}</button>${b.gelesen ? `<label class="am">am ${datumFeld(b)}</label>` : ''}<button class="textknopf liest" data-tu="liest" aria-pressed="${!!b.liest}">${b.liest ? `${LESEZEICHEN}Lese ich gerade` : 'Lese ich gerade'}</button><button class="textknopf privat" data-tu="privat" aria-pressed="${!!b.privat}">${b.privat ? `${SCHLOSS}Wird nicht geteilt` : 'Nicht teilen'}</button>`}${gast && b.liest ? `<p class="liest">${LESEZEICHEN}<b>Wird gerade gelesen</b></p>` : ''}${b.an ? `<p><b>${gast && L.norm(b.an) === L.norm(localStorage.getItem(KEY + '-name')) ? 'An dich verliehen' : `Verliehen an ${e(b.an)}`}</b>${datum(b)}</p>` : ''}${gast ? `<p class="leise">${b.an ? 'Gehört' : 'Steht bei'} ${e(gast.name)}</p>` : ''}</div><div class="rand">${shops(b)}${b.fehlt || gast && !st.books.some(x => L.gleich(x, b)) ? herzKnopf(b) : ''}</div></div>
+  ${b.fehlt ? `<button class="knopf voll" data-tu="habich">${b.wunsch ? 'Habe ich jetzt' : 'Habe ich schon'}</button>${st.books.length && b.series && b.vol ? '<button class="knopf" data-tu="einsetzen">Buch aus dem Regal einsetzen</button>' : ''}${gast ? '' : `<div class="tun">${b.series && b.vol ? '<button class="knopf" data-tu="band">Titel und ISBN</button>' : ''}${b.series ? '<button class="knopf" data-tu="anzahl">Anzahl der Bände</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button></div>`}` : ''}
   ${gast && st.books.some(x => L.gleich(x, b)) ? '<button class="knopf uebernehmen" data-tu="coverWahl">Cover übernehmen</button>' : ''}${bewertung(b)}
   <h3>Klappentext</h3>${klappentext(b)}
   ${b.fehlt || gast ? '' : `<div class="tun">${b.an ? '<button class="knopf voll" data-tu="zurueck">Ist wieder da</button>' : '<button class="knopf" data-tu="verleihen">Verleihen</button>'}<button class="knopf" data-tu="preis">${st.kosten?.[b.id] ? 'Preis ändern' : 'Preis eintragen'}</button><button class="knopf" data-tu="bearbeiten">Bearbeiten</button><button class="knopf" data-tu="zuordnen">${b.series ? 'Reihe ändern' : 'Reihe zuordnen'}</button>${b.series ? '<button class="knopf" data-tu="umbenennen">Reihe umbenennen</button>' : ''}<button class="knopf" data-tu="genre">Genre ändern</button>${alle().length ? '<button class="knopf" data-tu="coverWahl">Cover von anderen</button>' : ''}<button class="knopf weg" data-tu="loeschen">Entfernen</button></div>`}`);
@@ -659,9 +717,11 @@ async function suchen(text) {
   } catch { if (n === lauf) sag('Die Buchdatenbank ist gerade nicht erreichbar. Prüfe dein Internet und versuche es noch einmal.'); }
 }
 
-const genreListe = () => [...new Set([...st.books.map(x => x.genre), 'Biografie', 'Comic & Manga', 'Fantasy', 'Historischer Roman', 'Horror', 'Jugendbuch', 'Kinderbuch', 'Kochen', 'Krimi', 'Liebesroman', 'Ratgeber', 'Reise', 'Roman', 'Sachbuch', 'Science-Fiction', 'Thriller'])].filter(Boolean).sort((x, y) => x.localeCompare(y, 'de'));
+const genreListe = () => [...new Set([...[...st.books, ...(st.wunsch || [])].map(x => x.genre), 'Biografie', 'Comic & Manga', 'Fantasy', 'Historischer Roman', 'Horror', 'Jugendbuch', 'Kinderbuch', 'Kochen', 'Krimi', 'Liebesroman', 'Ratgeber', 'Reise', 'Roman', 'Sachbuch', 'Science-Fiction', 'Thriller'])].filter(Boolean).sort((x, y) => x.localeCompare(y, 'de'));
 // Ein Buch (samt Reihe) in ein vorhandenes oder neues Genre stellen
 function genreAendern(b) {
+  // Eine Lücke hat selbst keinen Eintrag, es gilt das Genre ihrer Reihe
+  if (!b.id) b = [...st.books, ...(st.wunsch || [])].find(x => L.norm(x.series) === L.norm(b.series)) || b;
   jetzt = b;
   blatt('Genre ändern', `<p><b>${e(b.series || b.title)}</b></p>${b.series ? '<p class="leise">Gilt für alle Bände der Reihe.</p>' : ''}
   <div class="chips">${genreListe().map(g => `<button type="button" data-genre="${e(g)}" aria-pressed="${g === b.genre}">${e(g)}</button>`).join('')}</div>
@@ -1140,9 +1200,17 @@ const TU = {
   zuordnen: () => zuordnen(jetzt),
   umbenennen: () => umbenennen(jetzt.series),
   einsetzen: () => einsetzen(jetzt),
+  bildWeg() { if (confirm('Dein eigenes Bild entfernen? Danach gilt wieder das Cover aus dem Internet, falls es eins gibt.')) coverSichern(jetzt, { cover: '', schnitt: undefined }); },
+  band: () => blatt('Titel und ISBN', `<p><b>${e(`${jetzt.series}, Band ${jetzt.vol}`)}</b></p><form data-form="band"><label>Titel<input name="title" value="${e(jetzt.title)}"></label><label>ISBN<input name="isbn" inputmode="numeric" value="${e(jetzt.isbn)}"></label><p class="leise">Die ISBN steht in jedem Shop beim Buch. Mit ihr findet die App meist auch das Cover.</p><p id="meldung" role="status"></p><button class="knopf voll">Speichern</button></form>`),
+  alleKlappen() { const n = [...document.querySelectorAll('.klapp')].map(x => x.dataset.klapp); klappen(n, n.some(x => !zu.has(zuKey(x)))); document.querySelector('.alleklapp')?.focus({ preventScroll: true }); },
+  fast() {
+    fastListe = L.fastKomplett(st);
+    blatt('Fast komplett', `<p class="leise">${fastListe.length ? 'In diesen Reihen fehlt dir nur noch ein Band.' : 'Gerade gibt es keine Reihe, in der genau ein Band fehlt.'}</p>${fastListe.map((b, i) => `<button class="treffer" data-fast="${i}">${deckel({ ...b, vol: 0 })}<span><b>${e(name(b))}</b><span class="leise">${e(b.series)}, Band ${b.vol}</span>${termin(b) ? `<span class="leise">Erscheint voraussichtlich im ${termin(b)}</span>` : gewuenscht(b) ? '<span class="leise">Auf der Wunschliste</span>' : ''}</span></button>`).join('')}`);
+  },
+  anzahl: () => blatt('Anzahl der Bände', `<p><b>${e(jetzt.series)}</b></p><form data-form="anzahl"><label>Bände insgesamt<input name="total" type="number" inputmode="numeric" min="0" max="300" value="${st.series[L.norm(jetzt.series)]?.total || ''}" placeholder="automatisch"></label><p class="leise">So viele Bände zeigt das Regal. Leer heißt: so viele, wie der Katalog kennt.</p><button class="knopf voll">Speichern</button></form>`),
   ausReihe() { sichern({ ...jetzt, series: '', vol: 0 }); $('d').close(); melden('Das Buch steht jetzt einzeln.'); },
   habich() {
-    const b = jetzt, r = b.series && st.books.find(x => L.norm(x.series) === L.norm(b.series));
+    const b = { ...jetzt, id: '' }, r = b.series && st.books.find(x => L.norm(x.series) === L.norm(b.series));
     sichern(rein({ ...b, title: b.title || `${b.series} ${b.vol}`, genre: r?.genre || b.genre || '', series: r?.series || b.series }));
     $('d').close(); melden('Steht jetzt im Regal.');
   },
@@ -1242,6 +1310,7 @@ document.addEventListener('click', ev => {
   else if (d.deko) dekoWaehlen(d.deko);
   else if (d.stelle) { if (d.stelle === 'auto') delete st.deko[dekoPlatz]; else st.deko[dekoPlatz] = d.stelle; speichern(); $('d').close(); }
   else if (d.an) leihen(jetzt.id, d.an);
+  else if (d.fast) detail(fastListe[d.fast]);
   else if (d.neu) detail(neuheiten[d.neu]);
   else if (d.neuherz) herzTippen(neuheiten[d.neuherz], b);
   else if (d.wunsch) detail({ ...st.wunsch.find(w => w.id === d.wunsch), fehlt: true, wunsch: true });
@@ -1266,6 +1335,10 @@ document.addEventListener('click', ev => {
   else if (d.genre) genreSichern([jetzt.id], d.genre);
   else if (d.name) umbenennen(d.name);
   else if (d.ein) inReihe(st.books.find(b => b.id === d.ein), jetzt.series, jetzt.vol);
+  else if (d.klapp) {
+    klappen([d.klapp], !zu.has(zuKey(d.klapp)));
+    [...document.querySelectorAll('.klapp')].find(x => x.dataset.klapp === d.klapp)?.focus({ preventScroll: true });
+  }
   else if (d.mehr) {
     if (!offen.delete(d.mehr)) offen.add(d.mehr);
     zeichnen();
@@ -1275,6 +1348,11 @@ document.addEventListener('click', ev => {
   }
   else if (d.art) { art = d.art; localStorage.setItem(KEY + '-art', art); zeichnen(); }
   else if (d.t) { const n = ++lauf; sag('Buch wird geladen …'); ergaenzen({ ...treffer[d.t], foto: eigenesCover }).then(x => n === lauf && formular(x)); }
+});
+$('regale').addEventListener('change', ev => {
+  if (ev.target.id !== 'sorte') return;
+  sorte = ev.target.value; localStorage.setItem(KEY + '-sorte', sorte); zeichnen(); $('sorte')?.focus({ preventScroll: true });
+  if (sorte === 'jahr') jahreLaden();
 });
 document.addEventListener('change', ev => { if (ev.target.name === 'reihe') { document.querySelector('[name=vol]').value = ''; freieBaende(); } });
 document.addEventListener('submit', ev => {
@@ -1300,6 +1378,17 @@ document.addEventListener('submit', ev => {
     if (!f.get('name').trim()) return sag('Gib dem Genre einen Namen.');
     if (!ids.length) return sag('Wähle mindestens ein Buch aus.');
     return genreSichern(ids, f.get('name'));
+  }
+  if (ev.target.dataset.form === 'band') {
+    const f = Object.fromEntries(new FormData(ev.target)), title = f.title.trim(), isbn = L.isbn(f.isbn);
+    if (f.isbn.trim() && !isbn) return sag('Diese ISBN stimmt nicht. Prüfe die Ziffern oder lass das Feld leer.');
+    if (!title) return sag('Gib einen Titel ein.');
+    return coverSichern(jetzt, { title, isbn, hand: true, ...(isbn === jetzt.isbn ? {} : { alt: [], blurbUrl: '' }) });
+  }
+  if (ev.target.dataset.form === 'anzahl') {
+    const k = L.norm(jetzt.series);
+    st.series[k] = { ...st.series[k], total: Math.min(300, parseInt(new FormData(ev.target).get('total')) || 0) };
+    offen.add(k); speichern(); $('d').close(); return melden('Anzahl gespeichert.');
   }
   if (ev.target.dataset.form === 'preis') {
     const k = preisLesen(Object.fromEntries(new FormData(ev.target)));
@@ -1337,6 +1426,8 @@ document.addEventListener('submit', ev => {
   const b = { ...rein(jetzt), cover: ev.target.dataset.cover || jetzt.cover || '', title: f.title.trim(), author: f.author.trim(), genre: f.genre.trim(), series: f.series.trim(), vol: L.band(f.vol), isbn, blurb: f.blurb.trim() };
   if (neu && (fuerWunsch || ev.submitter?.value === 'wunsch')) {
     const text = `„${b.title}“ steht ${gewuenscht(b) ? 'schon ' : ''}auf der Wunschliste.`;
+    const anzahl = Math.min(300, parseInt(f.total) || 0);
+    if (k && anzahl) { st.series[k] = { ...st.series[k], total: anzahl }; speichern(); }
     if (!gewuenscht(b)) wuenschen(b);
     return fuerWunsch ? wunschListe(text) : hinzu('', text + ' Gleich das nächste?');
   }
@@ -1358,6 +1449,7 @@ $('blatt').addEventListener('change', ev => {   // Lesedatum
 // ---- Über die App: Titel und Text. Beim Ändern von Knöpfen und Abläufen hier mitziehen. ----
 // Was ist neu: neueste Fassung zuerst. Jede steht einmal nach dem Update als Fenster da. Alte Einträge braucht nur, wer lange nicht da war.
 const NEUES = [
+  ['2027-01-01', '<ul><li><b>Reihen vollständiger:</b> Die App findet mehr fehlende Bände. Kennt der Katalog nicht alle, tippe einen blassen Band an. Mit „Anzahl der Bände“ und „Titel und ISBN“ ergänzt du den Rest selbst.</li><li><b>Eigene Bilder überall:</b> „Bild auswählen“ steht jetzt unter jedem Cover, auch bei fehlenden Bänden und Wünschen.</li><li><b>Genre bei Wünschen:</b> Buch antippen, dann „Genre ändern“.</li><li><b>Zuklappen:</b> Tippe im Regal auf den Namen eines Genres oder einer Reihe.</li><li><b>Sortieren:</b> nach Autor, Titel, zuletzt hinzugefügt oder Erscheinungsjahr.</li><li><b>Fast komplett:</b> Unter ⋮ siehst du alle Reihen, in denen nur noch ein Band fehlt.</li></ul>'],
   ['2026-12-30b', '<ul><li><b>Filtern nach Autor und Genre:</b> Tippe auf das Filter-Symbol neben der Suche.</li></ul>'],
   ['2026-12-30', `<ul><li><b>Bücher für später scannen:</b> In der Buchhandlung oder Bücherei den Strichcode scannen, dann „Auf die Wunschliste“. Das Buch steht blass mit rotem Herz in deinem Regal, bei Reihen mit allen übrigen Bänden.</li><li><b>Eigene Cover für Wünsche:</b> Buch antippen, dann „Bild auswählen“ oder die Schere.</li><li><b>Kostentracker:</b> Trage ein, was ein Buch gekostet hat und in welchem Monat du es gekauft hast. Unter ⋮, dann „Statistik“ siehst du deine Ausgaben pro Monat und Jahr.</li></ul><p class="leise">Wünsche und Preise siehst nur du.</p>`],
 ];
@@ -1379,9 +1471,9 @@ const UEBER = [
   ['Bücher bearbeiten', `<p>Tippe ein Buch im Regal an:</p><ul><li><b>Als gelesen abhaken:</b> Das Cover bekommt eine grüne Ecke. Sobald du das Buch bewertest, wird sie golden. Neue Bücher gelten als ungelesen.</li><li><b>Lese ich gerade:</b> Das Cover bekommt ein rotes Lesezeichen. Das geht auch bei mehreren Büchern gleichzeitig.</li><li><b>Nicht teilen:</b> Das Buch bekommt ein Schloss, niemand sonst sieht es. Es liegt dann nur auf diesem Gerät und in deiner Sicherung. Alle anderen Bücher werden geteilt.</li><li><b>Bearbeiten:</b> Titel, Autor, Band oder Klappentext ändern.</li><li><b>Verleihen:</b> merkt sich, wer das Buch hat und seit wann. „Ist wieder da“ beendet das.</li><li><b>Einkaufswagen:</b> sucht das Buch bei Thalia, Amazon oder Hugendubel.</li><li><b>Entfernen:</b> nimmt es aus dem Regal.</li></ul>`],
   ['Bewerten und filtern', `<ul><li><b>Bewerten:</b> Buch öffnen und als gelesen abhaken, dann „Bewerten“ antippen. Jedes Kriterium geht von 1 bis 10. Was du nicht bewerten willst, bleibt ganz links.</li><li><b>Gesamtnote:</b> Die App schlägt den Durchschnitt der Kriterien vor. Du kannst die Note selbst verschieben. Spice und Romantik zählen nicht mit.</li><li><b>Filtern:</b> Tippe auf das Filter-Symbol neben der Suche. Du kannst nach Autor und Genre filtern oder wählen, was ein Buch mindestens haben soll, zum Beispiel Romantik ab 7. Alles lässt sich kombinieren.</li></ul>`],
   ['Wunschliste und Statistik', `<ul><li><b>Wunschliste:</b> Tippe bei einem fehlenden Band oder bei einem Buch von anderen auf das Herz. Unter ⋮, dann „Wunschliste“ steht die Liste, dort scannst du in der Buchhandlung oder Bücherei den Strichcode. Beim normalen Hinzufügen geht es auch, mit „Auf die Wunschliste“. Gewünschte Bücher stehen blass mit Herz in deinem Regal, bei ihrem Genre. Gehören sie zu einer Reihe, siehst du auch deren übrige Bände. Das Cover änderst du wie bei jedem Buch: antippen, dann „Bild auswählen“ oder die Schere. „Habe ich jetzt“ stellt das Buch richtig ins Regal. Die Wünsche siehst nur du.</li><li><b>Lesedatum:</b> Beim Abhaken merkt sich die App das Datum. Du kannst es im geöffneten Buch ändern.</li><li><b>Lesestatistik:</b> ⋮, dann „Statistik“. Dort setzt du auch dein Leseziel. Tippe einen Monat an, um die Bücher zu sehen.</li><li><b>Kostentracker:</b> ⋮, dann „Statistik“ und oben „Kostentracker“. Er zeigt, was du pro Monat und Jahr für Bücher ausgegeben hast. „Preise eintragen“ zeigt alle Bücher, die ohne Preis zuerst. Preis, Monat und Jahr kannst du auch im geöffneten Buch oder beim Hinzufügen angeben. Die Preise siehst nur du.</li></ul>`],
-  ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> erscheint unter dem Buch, wenn kein Cover gefunden wurde.</li><li><b>Cover von anderen übernehmen:</b> Öffne dein Buch und tippe auf „Cover von anderen“. Du siehst alle Cover, die die anderen für dieses Buch haben, und tippst das gewünschte an.</li></ul>`],
-  ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
-  ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Die App sieht etwa einmal pro Woche selbst nach und öffnet ein Fenster, wenn es zu einer Reihe einen neuen oder angekündigten Band gibt. Das Herz setzt ihn auf die Wunschliste. Einen Monat vor dem Erscheinen erinnert dich die App noch einmal, auch bei Bänden, die schon angekündigt in deinem Regal stehen. Sofort nachsehen: ⋮, dann „Mehr“ und „Nach neuen Bänden suchen“.</li></ul>`],
+  ['Cover ändern und zuschneiden', `<ul><li><b>Groß ansehen:</b> Buch öffnen und auf das Cover tippen. Daneben tippen schließt es.</li><li><b>Zuschneiden:</b> Schere auf dem Cover antippen, dann Ecken und Kanten auf den Rand ziehen, auch schräg. „Ganzes Bild zeigen“ nimmt den Zuschnitt zurück.</li><li><b>Bild auswählen:</b> steht unter jedem Cover, auch bei fehlenden und gewünschten Büchern. „Bild entfernen“ holt das Cover aus dem Internet zurück.</li><li><b>Cover von anderen übernehmen:</b> Öffne dein Buch und tippe auf „Cover von anderen“. Du siehst alle Cover, die die anderen für dieses Buch haben, und tippst das gewünschte an.</li></ul>`],
+  ['Genres', `<p>Oben stellst du mit „Genre“ und „Reihe“ um, wonach das Regal sortiert ist. Tippe auf den Namen eines Genres oder einer Reihe, um das Brett zuzuklappen. Name und Anzahl bleiben stehen. „Alle zuklappen“ schließt alle auf einmal. Unter „Sortiert nach“ wählst du die Reihenfolge, Reihen bleiben dabei zusammen.</p><ul><li><b>Neues Genre:</b> in der Ansicht „Genre“ ganz unten auf „Genre hinzufügen“ tippen, Namen eingeben und die Bücher ankreuzen, die hineingehören.</li><li><b>Einzelnes Buch umstellen:</b> Buch antippen, dann „Genre ändern“.</li><li>Eine Reihe steht immer zusammen. Änderst du das Genre eines Bandes, wandert die ganze Reihe mit.</li><li>Steht kein Buch mehr in einem Genre, verschwindet es aus dem Regal.</li></ul>`],
+  ['Reihen und fehlende Bände', `<p>Jede Reihe hat ein eigenes Brett. Blasse Bücher fehlen dir noch. Fehlen mehrere, sind sie zusammengefasst, Antippen klappt sie auf.</p><ul><li><b>Fast komplett:</b> ⋮, dann „Fast komplett“ zeigt alle Reihen, in denen nur noch ein Band fehlt.</li><li><b>Unvollständige Reihe:</b> blassen Band antippen, dann „Anzahl der Bände“. Kennt die App einen Band nicht, trägst du ihn unter „Titel und ISBN“ ein.</li><li><b>Fehlenden Band füllen:</b> antippen, dann „Habe ich schon“ oder „Buch aus dem Regal einsetzen“.</li><li><b>Buch zuordnen:</b> Buch antippen, dann „Reihe zuordnen“ oder „Reihe ändern“. Dort legst du auch neue Reihen an oder nimmst das Buch wieder heraus.</li><li><b>Umbenennen:</b> Buch antippen, dann „Reihe umbenennen“. Gibt es den Namen schon, kannst du beide Reihen zusammenlegen.</li><li><b>Anzahl der Bände stimmt nicht:</b> Buch antippen, „Bearbeiten“, dann „Bände insgesamt“ eintragen.</li><li><b>Neue Bände:</b> Die App sieht etwa einmal pro Woche selbst nach und öffnet ein Fenster, wenn es zu einer Reihe einen neuen oder angekündigten Band gibt. Das Herz setzt ihn auf die Wunschliste. Einen Monat vor dem Erscheinen erinnert dich die App noch einmal, auch bei Bänden, die schon angekündigt in deinem Regal stehen. Sofort nachsehen: ⋮, dann „Mehr“ und „Nach neuen Bänden suchen“.</li></ul>`],
   ['Deko', `<p>Auf freien Plätzen stehen Pflanzen, Lampen und mehr. Zu manchen Reihen gibt es passende Stücke, zum Beispiel einen goldenen Babydrachen. Tippe die Deko an, um sie auszutauschen.</p>`],
   ['Teilen und sichern', `<p>Unter ⋮, dann „Teilen“ stehen alle, die in der App ihren Namen eingetragen haben. Tippe einen Namen an und wähle:</p><ul><li><b>Ansehen:</b> Die Person sieht deine Bücher, Bewertungen, Notizen und was du gerade liest. Ändern kann sie nichts.</li><li><b>Zusammen bearbeiten:</b> Ihr habt ein Regal und könnt beide alles ändern. Die Person bekommt dafür eine Einladung.</li></ul><p>Teilt jemand mit dir, wechselst du oben zwischen den Regalen.</p><p><b>Nur die App:</b> „Nur die App teilen“ verschickt die App ohne deine Bücher. Die andere Person hat dann ihr eigenes, leeres Regal.</p>
   <p>„Sicherung speichern“ legt dein Regal als Datei ab. „Sicherung laden“ holt es zurück und ersetzt dabei das aktuelle Regal.</p>`],

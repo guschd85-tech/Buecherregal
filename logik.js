@@ -56,12 +56,12 @@ const L = {
     st.series[n] = { ...i, ...j, total: ziel ? Math.max(i.total || 0, j.total || 0) : i.total, vols: { ...i.vols, ...j.vols }, ab: { ...i.ab, ...j.ab }, alias: alias.filter((x, p) => alias.findIndex(y => L.norm(y) === L.norm(x)) === p) };
   },
 
-  // Stellt Bücher in ein Genre, Reihen immer vollständig. Gibt es das Genre schon in anderer Schreibweise, gilt die vorhandene.
+  // Stellt Bücher und Wünsche in ein Genre, Reihen immer vollständig. Gibt es das Genre schon in anderer Schreibweise, gilt die vorhandene.
   genreSetzen(st, ids, name) {
     name = name.trim();
-    const g = st.books.find(b => b.genre && b.genre.toLowerCase() === name.toLowerCase())?.genre || name;
-    const reihen = new Set(st.books.filter(b => ids.includes(b.id) && b.series).map(b => L.norm(b.series)));
-    for (const b of st.books) if (ids.includes(b.id) || reihen.has(L.norm(b.series))) b.genre = g;
+    const alle = [...st.books, ...(st.wunsch || [])], g = alle.find(b => b.genre && b.genre.toLowerCase() === name.toLowerCase())?.genre || name;
+    const reihen = new Set(alle.filter(b => ids.includes(b.id) && b.series).map(b => L.norm(b.series)));
+    for (const b of alle) if (ids.includes(b.id) || reihen.has(L.norm(b.series))) b.genre = g;
     return g;
   },
 
@@ -95,15 +95,18 @@ const L = {
 
   // Gewünschte Bücher (st.wunsch) stehen dabei wie fehlende Bände, ihre Reihe mit allen Lücken. Einzelne und solche ohne Bandnummer tragen wunsch: true.
   // Regalbretter: [{name, plaetze}], sortiert nach Genre oder Reihe, darin erst Reihen, dann Einzelbände, jeweils nach Autor
-  regale(st, art = 'genre', suche = '', passt = null) {
+  // nach: '' = Autor, 'titel', oder Funktion Buch -> Zahl (größte zuerst). Reihen bleiben zusammen, es zählt ihr größter Wert.
+  regale(st, art = 'genre', suche = '', passt = null, nach = '') {
     const gruppen = new Map(), wunsch = (st.wunsch || []).filter(w => !st.books.some(b => L.gleich(b, w))).map(w => ({ ...w, fehlt: true, wunsch: true }));
     for (const b of [...st.books, ...wunsch]) {
       const k = b.series ? 'r:' + L.norm(b.series) : 'b:' + b.id;
       if (!gruppen.has(k)) gruppen.set(k, b);
     }
     const q = L.norm(suche), bretter = new Map();
+    const wert = new Map();
+    if (typeof nach === 'function') for (const b of [...st.books, ...wunsch]) { const g = gruppen.get(b.series ? 'r:' + L.norm(b.series) : 'b:' + b.id); wert.set(g, Math.max(wert.get(g) || 0, nach(b))); }
     const sortiert = [...gruppen.values()].sort((a, b) =>
-      !a.series - !b.series || L.nachname(a.author).localeCompare(L.nachname(b.author), 'de') || (a.series || a.title).localeCompare(b.series || b.title, 'de'));
+      !a.series - !b.series || (wert.get(b) || 0) - (wert.get(a) || 0) || (nach === 'titel' ? 0 : L.nachname(a.author).localeCompare(L.nachname(b.author), 'de')) || (a.series || a.title).localeCompare(b.series || b.title, 'de'));
     for (const b of sortiert) {
       let p = [b];
       if (b.series) {
@@ -118,8 +121,14 @@ const L = {
     }
     const hinten = n => n === 'Einzelbände' || n === 'Ohne Genre';
     return [...bretter].map(([name, plaetze]) => ({ name, plaetze }))
-      .sort((a, b) => hinten(a.name) - hinten(b.name) || a.name.localeCompare(b.name, 'de'));
+      .sort((a, b) => hinten(a.name) - hinten(b.name) || (art === 'reihe' && wert.size ? 0 : a.name.localeCompare(b.name, 'de')));
   },
+  // Wann ein Buch dazukam, steckt in seiner Id (Zeit zur Basis 36). 0 = unbekannt
+  seit(id) { const z = parseInt((String(id).match(/^w?([0-9a-z]{8})[0-9a-z]{1,4}$/) || [])[1], 36); return z > 1577836800000 && z < 4102444800000 ? z : 0; },
+  // Reihen, von denen mindestens ein Buch da ist und genau ein Band fehlt: die fehlenden Bände
+  fastKomplett: st => [...new Map(st.books.filter(b => b.series).map(b => [L.norm(b.series), b])).entries()]
+    .map(([k, b]) => L.plaetze(b.series, st.books, st.series[k], st.wunsch || []).filter(x => x.fehlt))
+    .filter(f => f.length === 1).map(f => f[0]).sort((a, b) => a.series.localeCompare(b.series, 'de')),
 
   kaufen(b, shop = 'thalia') {
     const q = encodeURIComponent(L.isbn(b.isbn) || [b.title || [b.series, b.vol && 'Band ' + b.vol].filter(Boolean).join(' '), L.nachname(b.author)].filter(Boolean).join(' '));
@@ -184,11 +193,11 @@ const L = {
     if (author && series.startsWith(author)) series = series.slice(author.length).replace(/^[\s,.:–-]+/, '');
     series = L.reihe(series);
     return {
-      isbn, title: title.replace(/\s+\/\s.*$/, '').replace(/\s*[/:]\s*$/, ''), author, genre: L.genre(felder), series, vol,
+      isbn, isbns: alle('020').map(x => L.isbn(x.a)).filter(Boolean), title: title.replace(/\s+\/\s.*$/, '').replace(/\s*[/:]\s*$/, ''), author, genre: L.genre(felder), series, vol,
       blurb: '', blurbUrl: alle('856').map(x => x.u || '').find(u => /^https:\/\/services\.dnb\.de\/plus\/idn\/\w+\/blurb\/$/.test(u)) || '',
       cover: '', jahr: (f('264').c || '').match(/\d{4}/)?.[0] || '', ab: (f('263').a || '').replace(/^(20\d\d)(0[1-9]|1[0-2])$|^.*$/, (_, j, m) => j ? `${j}-${m}` : ''), verlag: f('264').b || '',
       deutsch: f('041').a ? f('041').a === 'ger' : true,
-      einzeln: !felder.some(x => x.tag === '653' && /^\(Produktform\)(Multiple|Other|Calendar|Game|Jigsaw)/.test(x.a || '')) && !/schuber|gesamtausgabe|\bbox\b|umschl[äa]ge|postkarten|poster|kalender|malbuch/i.test((t.a || '') + (t.b || '') + (t.p || '')),
+      einzeln: !felder.some(x => x.tag === '336' && x.b === 'spw' || x.tag === '653' && /^\(Produktform\).*audio/i.test(x.a || '')) && !felder.some(x => x.tag === '653' && /^\(Produktform\)(Multiple|Other|Calendar|Game|Jigsaw)/.test(x.a || '')) && !/schuber|gesamtausgabe|\bbox\b|umschl[äa]ge|postkarten|poster|kalender|malbuch/i.test((t.a || '') + (t.b || '') + (t.p || '')),
     };
   },
 
@@ -201,7 +210,7 @@ const L = {
       const da = st.books.filter(b => L.norm(b.series) === k), i = st.series[k] || {}, kennt = gesehen[k], hoch = Math.max(0, ...(kennt || []), ...da.map(b => b.vol || 0));
       if (!da.length) continue;
       for (const p of L.plaetze(da[0].series, da, i))
-        if (p.fehlt && p.title && !kennt?.includes(p.vol) && (i.ab?.[p.vol] >= monat || kennt && p.vol > hoch) && !i.vols[p.vol].cover && !i.vols[p.vol].schnitt && ![...st.books, ...(st.wunsch || [])].some(w => L.gleich(w, p))) neu.push(p);
+        if (p.fehlt && p.title && !kennt?.includes(p.vol) && (i.ab?.[p.vol] >= monat || kennt && p.vol > hoch) && !i.vols[p.vol].cover && !i.vols[p.vol].schnitt && !i.vols[p.vol].hand && ![...st.books, ...(st.wunsch || [])].some(w => L.gleich(w, p))) neu.push(p);
       jetzt[k] = [...new Set([...(kennt || []), ...Object.keys(i.vols || {}).filter(n => i.vols[n].title).map(Number)])];
     }
     return { neu, gesehen: jetzt };
@@ -232,6 +241,12 @@ const L = {
       }
     return o;
   },
+
+  // Reihen, von denen der Katalog nicht alle Bände kennt: {Reihe: {Band: [Titel, ISBN]}}. Der Katalog geht vor.
+  NACHTRAG: {
+    'kampfmagischer farmer': { 1: ['Domestizierung', '9783819416439'], 2: ['Keimung', '9798359265423'], 3: ['Anbau', '9798372435209'], 4: ['Fermentierung', '9798372435094'], 5: ['Transformation', '9798394774256'], 6: ['Erhaltung', '9798851053191'], 7: ['Trennung', '9798867098186'], 8: ['Bewahrung', '9798876666826'], 9: ['Vollendung', '9798883788559'] },
+  },
+  nachtrag: name => Object.fromEntries(Object.entries(L.NACHTRAG[L.norm(name)] || {}).map(([n, [title, isbn]]) => [n, { title, isbn, blurbUrl: '', alt: [] }])),
 
   // Mögliche Coveradressen, beste zuerst
   // Fehlt der eigenen Ausgabe ein Cover, hilft das einer anderen Ausgabe desselben Bands (info = Eintrag der Reihe)
@@ -407,7 +422,7 @@ const L = {
       books: buecher(d.books),
       series: Object.fromEntries(paare(d.series).filter(([k, i]) => k && k === L.norm(k) && i && typeof i === 'object').map(([k, i]) => [k, {
         total: Math.max(0, Math.min(300, Math.floor(+i.total) || 0)),
-        vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}), ...schnitt(v.schnitt) }])),
+        vols: Object.fromEntries(paare(i.vols).filter(([n, v]) => String(L.band(n)) === n && v && typeof v === 'object').map(([n, v]) => [n, { ...(v.hand ? { hand: true } : {}), title: t(v.title), isbn: L.isbn(v.isbn), blurbUrl: dnb(v.blurbUrl), alt: liste(v.alt).map(L.isbn).filter(Boolean), ...(/^data:image\/jpeg;base64,/.test(t(v.cover)) ? { cover: v.cover } : {}), ...schnitt(v.schnitt) }])),
         ...(o => Object.keys(o).length ? { ab: o } : {})(Object.fromEntries(paare(i.ab).filter(([n, v]) => String(L.band(n)) === n && /^20\d\d-(0[1-9]|1[0-2])$/.test(t(v))))),
         ...(+i.stand ? { stand: +i.stand } : {}), ...(liste(i.alias).length ? { alias: liste(i.alias).map(t).filter(Boolean) } : {}),
       }])),
