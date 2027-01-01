@@ -410,6 +410,13 @@ const L = {
   // Dasselbe Buch, auch in anderer Ausgabe
   gleich: (a, b) => !!(a.isbn && a.isbn === b.isbn || L.norm(a.title) && L.norm(a.title + ' ' + a.author) === L.norm(b.title + ' ' + b.author) || a.series && a.vol && a.vol === b.vol && L.norm(a.series) === L.norm(b.series)),
 
+  // Hat man ein gefundenes Buch schon? da = das Buch im Regal
+  habIch(st, b) {
+    const da = st.books.find(x => x.isbn && x.isbn === b.isbn) || st.books.find(x => L.gleich(x, b));
+    if (!da) return { text: (st.wunsch || []).some(w => L.gleich(w, b)) ? 'Hast du noch nicht. Es steht auf deiner Wunschliste.' : 'Hast du noch nicht.' };
+    return { da, text: !b.isbn || da.isbn === b.isbn ? 'Hast du schon.' : `Hast du schon, als „${da.title}“${da.series && da.vol ? ` (${da.series}, Band ${da.vol})` : ''}${da.isbn ? ' in einer anderen Ausgabe' : ''}.` };
+  },
+
   // Eigenes Regal beim Beitritt dazustellen, ohne doppelte Bücher
   dazu(fern, mein) {
     const n = b => L.norm(b.title + ' ' + b.author);

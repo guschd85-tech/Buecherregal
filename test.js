@@ -160,4 +160,7 @@ A.deepEqual(L.pruefen({ books: [{ id: 'a', title: 'A', korb: 1 }], wunsch: [{ id
 A.deepEqual(['9783596700400', '9783462048544', '9783551551672', '9783819416439', ''].map(i => L.isbn10(i)), ['359670040X', '3462048546', '3551551677', '3819416439', '']);
 A.equal(L.isbn(L.isbn10('9783551551672')), '9783551551672'); A.equal(L.kaufen({ isbn: '9783596700400' }, 'amazon'), 'https://www.amazon.de/dp/359670040X');
 A.match(L.kaufen({ isbn: '9798359265423' }, 'amazon'), /\/s\?.*9798359265423/); A.match(L.kaufen({ isbn: '', title: 'Momo', author: 'M Ende' }, 'amazon'), /Momo/);
+const hs = { books: [{ isbn: '9783551551672', title: 'Stein', author: 'J R', series: 'HP', vol: 1 }], wunsch: [{ title: 'Momo', author: 'M Ende', isbn: '', series: '' }] }, hb = (isbn, title, series = '', vol = 0) => L.habIch(hs, { isbn, title, author: 'J R', series, vol });
+A.equal(hb('9783551551672', 'X').text, 'Hast du schon.'); A.equal(hb('9783596700400', 'Anders', 'HP', 1).text, 'Hast du schon, als „Stein“ (HP, Band 1) in einer anderen Ausgabe.');
+A.deepEqual([hb('9783596700400', 'Kammer', 'HP', 2).da, hb('9783596700400', 'Kammer').text], [undefined, 'Hast du noch nicht.']); A.match(L.habIch(hs, { isbn: '', title: 'Momo', author: 'M Ende', series: '' }).text, /Wunschliste/);
 console.log('Logik in Ordnung');

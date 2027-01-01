@@ -713,6 +713,7 @@ let fuerWunsch = false;   // „Buch hinzufügen“ wurde aus der Wunschliste ge
 function hinzu(text = '', meldung = '') {
   eigenesCover = '';
   blatt(fuerWunsch ? 'Auf die Wunschliste' : 'Buch hinzufügen', `<button class="knopf voll" data-tu="scan">Strichcode scannen</button>
+  ${fuerWunsch ? '' : `<button class="knopf" data-tu="serie">Mehrere Bücher scannen${serie.length ? ` (${serie.length} offen)` : ''}</button>`}
   <button class="knopf" data-tu="foto">Cover oder Rückseite fotografieren</button>
   <form class="frage" data-form="suche"><input id="frage" value="${e(text)}" placeholder="ISBN oder Titel" aria-label="ISBN oder Titel" autocomplete="off" enterkeyhint="search"><button class="knopf">Suchen</button></form>
   <p id="meldung" role="status">${e(meldung)}</p><div id="treffer"></div>
@@ -727,7 +728,8 @@ async function suchen(text) {
   $('treffer').innerHTML = ''; sag('Suche läuft …');
   try {
     if (isbn) {
-      const b = await nachIsbn(isbn);
+      const da = st.books.find(x => x.isbn === isbn);   // schon im Regal: sofort zeigen, auch ohne Internet
+      const b = da ? { isbn, title: da.title, author: da.author, genre: da.genre, series: da.series, vol: da.vol, blurb: '', blurbUrl: da.blurbUrl, cover: eigen(da) ? '' : da.cover } : await nachIsbn(isbn);
       if (n !== lauf) return;
       return b ? formular(b) : sag('Zu dieser ISBN gibt es keinen Eintrag. Suche nach dem Titel oder trage das Buch von Hand ein.');
     }
@@ -764,13 +766,13 @@ function genreSichern(ids, name) {
 function formular(b) {
   b = { ...b, series: L.regalname(st, b.series || '') };
   jetzt = b;
-  const schon = !b.id && st.books.find(x => x.isbn && x.isbn === b.isbn), genres = genreListe();
+  const habIch = !b.id && b.title ? L.habIch(st, b) : {}, schon = habIch.da, genres = genreListe();
   const reihe = st.books.find(x => b.series && L.norm(x.series) === L.norm(b.series)), i = st.series[L.norm(b.series)] || {};
   const feld = (n, t, w, mehr = '') => `<label>${t}<input name="${n}" value="${e(w || '')}" ${mehr}></label>`;
   blatt(b.id ? 'Buch bearbeiten' : b.title ? 'Buch gefunden' : 'Neues Buch', `<form data-form="buch">
-  ${schon ? '<p><b>Dieses Buch steht schon in deinem Regal.</b></p>' : ''}
+  ${habIch.text ? `<p class="habich${schon ? ' da' : ''}" role="status">${e(habIch.text)}</p>` : ''}
   ${b.title ? `<div class="kopf">${deckel(b)}<div><p><b>${e(b.title)}</b></p><p>${e(b.author)}</p></div></div>` : ''}
-  <button class="knopf voll">${b.id ? 'Speichern' : fuerWunsch ? 'Auf die Wunschliste' : 'Ins Regal stellen'}</button>${b.id || schon || fuerWunsch ? '' : '<button class="knopf" name="ziel" value="wunsch">Auf die Wunschliste</button>'}
+  <button class="knopf voll">${b.id ? 'Speichern' : fuerWunsch ? 'Auf die Wunschliste' : schon ? 'Noch einmal ins Regal stellen' : 'Ins Regal stellen'}</button>${b.id || schon || fuerWunsch ? '' : '<button class="knopf" name="ziel" value="wunsch">Auf die Wunschliste</button>'}
   ${feld('title', 'Titel', b.title, 'required')}${feld('author', 'Autor', b.author)}
   ${feld('genre', 'Genre', reihe?.genre || b.genre, 'list="genres"')}<datalist id="genres">${genres.map(g => `<option value="${e(g)}">`).join('')}</datalist>
   ${feld('series', 'Reihe', reihe?.series || b.series)}
@@ -819,12 +821,13 @@ function einsetzen(platz) {
   $('filter').oninput = zeigen; zeigen();
 }
 
-function sichern(b) {
+function sichern(b, still) {   // still: gehört zu mehreren, der Aufrufer speichert am Ende
   if (st.wunsch) st.wunsch = st.wunsch.filter(w => !L.gleich(w, b));   // steht jetzt im Regal
   if (st.books.some(x => x.id === b.id)) st.books = st.books.map(x => x.id === b.id ? b : x);
   else st.books.push(b = { ...b, id: b.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
   // Eine Reihe steht immer zusammen: gleiches Genre für alle Bände
   if (b.series) for (const x of st.books) if (L.norm(x.series) === L.norm(b.series)) { x.genre = b.genre; x.series = b.series; }
+  if (still) return;
   speichern();
   if (b.series && !st.series[L.norm(b.series)]?.stand) reiheLaden(b.series, b.author);
   navigator.storage?.persist?.();
@@ -1054,9 +1057,69 @@ async function leser() {
   await nachladen('lib/zxing.min.js');
   return new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13]], [ZXing.DecodeHintType.TRY_HARDER, true]]), 120);
 }
-async function scannen() {
+// Mehrere Bücher am Stück: serie = [{isbn, b: gefundenes Buch oder null (nicht im Katalog), fehlt solange gesucht wird}]. Bleibt bis zum Einstellen auf dem Gerät.
+let serie = [], serieSucht = false;
+try { serie = JSON.parse(localStorage.getItem(KEY + '-serie')).filter(x => L.isbn(x?.isbn) && (!x.b || typeof x.b.title === 'string')); } catch {}
+const serieMerken = () => { try { localStorage.setItem(KEY + '-serie', JSON.stringify(serie)); } catch {} };
+const serieNeu = () => serie.filter(x => x.b && !L.habIch(st, x.b).da);
+function serieZeigen() {
+  if (!$('serie')) return;
+  const n = serieNeu().length;
+  $('serieRein').hidden = !n; $('serieRein').textContent = n === 1 ? '1 Buch ins Regal stellen' : `${n} Bücher ins Regal stellen`;
+  $('serie').innerHTML = [...serie].reverse().map(x => {
+    const h = L.habIch(st, x.b || { isbn: x.isbn, title: '', author: '' }), b = x.b || h.da;
+    return `<div class="neuer">${b ? `<div class="treffer">${deckel({ ...b, vol: 0, an: '', privat: false, liest: false })}<span><b>${e(b.title)}</b><span class="leise">${e([b.author, b.series && `${b.series}${b.vol ? ' ' + b.vol : ''}`].filter(Boolean).join(', '))}</span><span class="habich${h.da ? ' da' : ''}">${e(h.text)}</span></span></div>`
+      : `<div class="treffer"><span><b>ISBN ${x.isbn}</b><span class="leise">${x.b === null ? 'Steht nicht im Katalog.' : navigator.onLine ? 'Wird gesucht …' : 'Wird gesucht, sobald Internet da ist.'}</span>${x.b === null ? `<button class="textknopf" data-serienhand="${x.isbn}">Von Hand eintragen</button>` : ''}</span></div>`}<button class="rund" data-serienweg="${x.isbn}" aria-label="${e(b?.title || 'ISBN ' + x.isbn)} aus der Liste nehmen"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>`;
+  }).join('');
+}
+async function serieSuchen() {   // eins nach dem anderen, um den Katalog nicht zu überlasten
+  if (serieSucht) return;
+  serieSucht = true;
+  const gestoert = new Set();   // hält die anderen nicht auf und wird später noch einmal versucht
+  for (let x; x = serie.find(x => x.b === undefined && !gestoert.has(x) && !st.books.some(b => b.isbn === x.isbn));) try {
+    const b = await nachIsbn(x.isbn);
+    x.b = b ? { ...rein(b), series: L.regalname(st, b.series || '') } : null;
+    serieMerken(); serieZeigen();
+  } catch { gestoert.add(x); }
+  serieSucht = false;
+  if (gestoert.size && $('serie')) setTimeout(serieSuchen, 5000);
+}
+function serieScan(isbn) {
+  const x = serie.find(x => x.isbn === isbn), da = st.books.find(b => b.isbn === isbn);
+  if (!x) { serie.push({ isbn }); serieMerken(); }
+  navigator.vibrate?.(60);
+  $('kamera')?.animate?.([{ boxShadow: `0 0 0 6px ${da ? '#c98a1b' : '#2f8a52'}` }, { boxShadow: '0 0 0 6px transparent' }], 900);
+  sag(da ? `Hast du schon: „${da.title}“.` : x ? 'Schon gescannt.' : `Gescannt, ${serie.length === 1 ? '1 Buch' : `${serie.length} Bücher`} in der Liste. Nimm gleich das nächste.`);
+  serieZeigen(); serieSuchen();
+}
+async function serieRein() {
+  const l = serieNeu(), reihen = new Map();
+  let n = 0;
+  for (const { b } of l) {
+    if (L.habIch(st, b).da) continue;   // zwei Ausgaben desselben Buchs in der Liste: nur die erste
+    const r = b.series && st.books.find(x => L.norm(x.series) === L.norm(b.series));   // Name und Genre der Reihe im Regal gelten
+    sichern({ ...b, id: '', genre: r?.genre || b.genre, series: r?.series || b.series }, true); n++;
+    if (b.series) reihen.set(L.norm(b.series), b);
+  }
+  serie = serie.filter(x => !x.b && !st.books.some(b => b.isbn === x.isbn)); serieMerken();
+  speichern(); navigator.storage?.persist?.();
+  const text = n === 1 ? '1 Buch steht jetzt im Regal.' : `${n} Bücher stehen jetzt im Regal.`;
+  if (serie.length) { sag(text); serieZeigen(); } else { $('d').close(); melden(text); }
+  for (const [k, b] of reihen) if (!st.series[k]?.stand) await reiheLaden(b.series, b.author);
+}
+async function scannen(mehrere) {
+  if (mehrere === true) {
+    serie = serie.filter(x => x.b !== null || !st.books.some(b => b.isbn === x.isbn));   // inzwischen von Hand eingetragen
+    blatt('Mehrere Bücher scannen', '<video id="kamera" class="klein" playsinline muted></video><p id="meldung" role="status">Halte ein Buch nach dem anderen mit dem Strichcode vor die Kamera.</p><button class="knopf voll" id="serieRein" data-tu="serieRein" hidden></button><div id="serie"></div>');
+    serieZeigen(); serieSuchen();
+    return kamera(serieScan, true);
+  }
   blatt('Strichcode scannen', '<video id="kamera" playsinline muted></video><p id="meldung" role="status">Halte den Strichcode auf der Rückseite vor die Kamera.</p><button class="knopf" data-tu="hinzu">ISBN eintippen</button>');
+  kamera(isbn => { navigator.vibrate?.(60); hinzu(isbn); suchen(isbn); });
+}
+async function kamera(gelesen, mehrere) {
   const n = lauf;
+  let zuletzt = '';
   try {
     const l = await leser();
     if (n !== lauf) return;
@@ -1065,11 +1128,12 @@ async function scannen() {
       if (!r || n !== lauf) return;
       const isbn = L.isbn(r.getText());
       if (!isbn) return sag('Das ist kein Buch-Strichcode. Er beginnt mit 978 oder 979.');
-      navigator.vibrate?.(60);
-      hinzu(isbn); suchen(isbn);
+      if (isbn === zuletzt) return;   // dasselbe Buch liegt noch vor der Kamera
+      zuletzt = isbn; gelesen(isbn);
     });
     if (n !== lauf) l.reset();
   } catch (err) {
+    if (n === lauf && mehrere) return sag(err.name === 'NotAllowedError' ? 'Die Kamera ist gesperrt. Erlaube sie in den Einstellungen des Browsers.' : 'Die Kamera startet nicht. Schließe die App und öffne sie neu.');
     if (n === lauf) hinzu('', err.name === 'NotAllowedError' ? 'Die Kamera ist gesperrt. Erlaube sie in den Einstellungen des Browsers oder tippe die ISBN ein.' : 'Die Kamera startet nicht. Tippe die ISBN ein oder mach ein Foto.');
   }
 }
@@ -1166,7 +1230,9 @@ async function fotoErkennen(datei) {
 const TU = {
   zu: () => $('d').close(),
   hinzu: () => hinzu(),
-  scan: scannen,
+  scan: () => scannen(),
+  serie: () => scannen(true),
+  serieRein,
   foto: () => fotoWaehlen(fotoErkennen),
   leer: () => formular({ title: '', author: '', genre: '', series: '', vol: 0, isbn: L.isbn($('frage').value), blurb: '' }),
   bearbeiten: () => formular(jetzt),
@@ -1348,6 +1414,8 @@ document.addEventListener('click', ev => {
   else if (d.neu) detail(neuheiten[d.neu]);
   else if (d.neuherz) herzTippen(neuheiten[d.neuherz], b);
   else if (d.laden) { laden = d.laden; localStorage.setItem(KEY + '-shop', laden); korbListe(); document.querySelector(`[data-laden="${laden}"]`).focus(); }
+  else if (d.serienweg) { serie = serie.filter(x => x.isbn !== d.serienweg); serieMerken(); serieZeigen(); }
+  else if (d.serienhand) formular({ title: '', author: '', genre: '', series: '', vol: 0, isbn: d.serienhand, blurb: '' });
   else if (d.raus) { korbSetzen([d.raus], 0); korbListe(); }
   else if (d.auf) setTimeout(() => { korbSetzen([d.auf], 2); korbListe(); }, 400);   // erst den Link öffnen lassen
   else if (d.wunsch) detail({ ...st.wunsch.find(w => w.id === d.wunsch), fehlt: true, wunsch: true });
@@ -1486,6 +1554,7 @@ $('blatt').addEventListener('change', ev => {   // Lesedatum
 // ---- Über die App: Titel und Text. Beim Ändern von Knöpfen und Abläufen hier mitziehen. ----
 // Was ist neu: neueste Fassung zuerst. Jede steht einmal nach dem Update als Fenster da. Alte Einträge braucht nur, wer lange nicht da war.
 const NEUES = [
+  ['2027-01-01c', '<ul><li><b>Mehrere Bücher scannen:</b> Tippe auf ⋮, dann auf „Buch hinzufügen“. Halte ein Buch nach dem anderen vor die Kamera und stelle am Ende alle auf einmal ins Regal.</li><li><b>Hast du schon:</b> Beim Scannen siehst du jetzt immer, ob ein Buch schon in deinem Regal steht.</li></ul>'],
   ['2027-01-01b', '<ul><li><b>Warenkorb:</b> Tippe bei einem Buch auf den Einkaufswagen, dann auf „In den Warenkorb“. Unter ⋮ siehst du im Warenkorb die ungefähre Summe, wählst Thalia, Amazon oder Hugendubel und öffnest dort Buch für Buch.</li></ul>'],
   ['2027-01-01', '<ul><li><b>Reihen vollständiger:</b> Die App findet mehr fehlende Bände. Kennt der Katalog nicht alle, tippe einen blassen Band an. Mit „Anzahl der Bände“ und „Titel und ISBN“ ergänzt du den Rest selbst.</li><li><b>Eigene Bilder überall:</b> „Bild auswählen“ steht jetzt unter jedem Cover, auch bei fehlenden Bänden und Wünschen.</li><li><b>Genre bei Wünschen:</b> Buch antippen, dann „Genre ändern“.</li><li><b>Zuklappen:</b> Tippe im Regal auf den Namen eines Genres oder einer Reihe.</li><li><b>Sortieren:</b> nach Autor, Titel, zuletzt hinzugefügt oder Erscheinungsjahr.</li><li><b>Fast komplett:</b> Unter ⋮ siehst du alle Reihen, in denen nur noch ein Band fehlt.</li></ul>'],
   ['2026-12-30b', '<ul><li><b>Filtern nach Autor und Genre:</b> Tippe auf das Filter-Symbol neben der Suche.</li></ul>'],
@@ -1504,7 +1573,7 @@ const UEBER = [
   <p><b>Android</b></p><ol><li>Diese Seite in <b>Chrome</b> öffnen.</li><li>Oben rechts auf ⋮ tippen.</li><li>„Zum Startbildschirm hinzufügen“ oder „App installieren“.</li></ol>
   <p><b>Wichtig beim iPhone:</b> Safari und das Symbol speichern getrennt. Lege das Symbol am besten an, bevor du Bücher einträgst. Hast du schon welche in Safari, nimm sie über „Sicherung speichern“ und „Sicherung laden“ mit.</p>
   <p>Lösche das Symbol nicht ohne Sicherung, sonst können deine Bücher weg sein.</p>`],
-  ['Bücher hinzufügen', `<p>Tippe unten rechts auf ⋮, dann auf „Buch hinzufügen“. Es gibt vier Wege:</p><ul><li>Strichcode auf der Rückseite scannen</li><li>Cover oder Rückseite fotografieren</li><li>ISBN oder Titel eintippen</li><li>von Hand eintragen</li></ul>
+  ['Bücher hinzufügen', `<p>Tippe unten rechts auf ⋮, dann auf „Buch hinzufügen“. Es gibt fünf Wege:</p><ul><li>Strichcode auf der Rückseite scannen. Die App zeigt dir gleich, ob du das Buch schon hast.</li><li>mit „Mehrere Bücher scannen“ ein Buch nach dem anderen vor die Kamera halten und am Ende alle auf einmal ins Regal stellen</li><li>Cover oder Rückseite fotografieren</li><li>ISBN oder Titel eintippen</li><li>von Hand eintragen</li></ul>
   <p>Genre, Reihe und Band füllt die App aus, soweit sie bekannt sind. Prüfe sie kurz, bevor du das Buch ins Regal stellst.</p>`],
   ['Bücher bearbeiten', `<p>Tippe ein Buch im Regal an:</p><ul><li><b>Als gelesen abhaken:</b> Das Cover bekommt eine grüne Ecke. Sobald du das Buch bewertest, wird sie golden. Neue Bücher gelten als ungelesen.</li><li><b>Lese ich gerade:</b> Das Cover bekommt ein rotes Lesezeichen. Das geht auch bei mehreren Büchern gleichzeitig.</li><li><b>Nicht teilen:</b> Das Buch bekommt ein Schloss, niemand sonst sieht es. Es liegt dann nur auf diesem Gerät und in deiner Sicherung. Alle anderen Bücher werden geteilt.</li><li><b>Bearbeiten:</b> Titel, Autor, Band oder Klappentext ändern.</li><li><b>Verleihen:</b> merkt sich, wer das Buch hat und seit wann. „Ist wieder da“ beendet das.</li><li><b>Einkaufswagen:</b> sucht das Buch bei Thalia, Amazon oder Hugendubel.</li><li><b>Entfernen:</b> nimmt es aus dem Regal.</li></ul>`],
   ['Bewerten und filtern', `<ul><li><b>Bewerten:</b> Buch öffnen und als gelesen abhaken, dann „Bewerten“ antippen. Jedes Kriterium geht von 1 bis 10. Was du nicht bewerten willst, bleibt ganz links.</li><li><b>Gesamtnote:</b> Die App schlägt den Durchschnitt der Kriterien vor. Du kannst die Note selbst verschieben. Spice und Romantik zählen nicht mit.</li><li><b>Filtern:</b> Tippe auf das Filter-Symbol neben der Suche. Du kannst nach Autor und Genre filtern oder wählen, was ein Buch mindestens haben soll, zum Beispiel Romantik ab 7. Alles lässt sich kombinieren.</li></ul>`],
